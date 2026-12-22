@@ -72,9 +72,32 @@ export class Builder {
     this.b = b;
     const ax = this.a % W, ay = (this.a / W) | 0;
     if (this.hint < 0 && b !== this.a) this.hint = Math.abs(tx - ax) >= Math.abs(ty - ay) ? (tx > ax ? 1 : 3) : (ty > ay ? 2 : 0);
-    const r = this.planner.plan(this.a, b, this.hint);
+    const r = this.planner.plan(this.a, this.snap(b), this.hint);
     if (r.path.length) { this.preview = { path: r.path, ok: true }; this.why = null; }
     else { this.preview = { path: this.preview.ok ? this.preview.path : [this.a], ok: false, end: b }; this.why = r.why; }
+  }
+
+  // A finger that ends on a house, a station or the deep sea: aim for the
+  // nearest tile beside it that can take track, so letting go still builds.
+  snap(b) {
+    const P = this.planner, tr = this.track, st = this.game.stations;
+    const fine = (i) => (tr.has(i) ? !st?.onRails(i) : !P.blocked(i));
+    if (fine(b)) return b;
+    const bx = b % W, by = (b / W) | 0, ax = this.a % W, ay = (this.a / W) | 0;
+    let best = b, bd = Infinity;
+    for (let r = 1; r <= 4 && bd === Infinity; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = bx + dx, y = by + dy;
+        if (!this.world.inside(x, y)) continue;
+        const i = y * W + x;
+        if (!fine(i)) continue;
+        // prefer the side the line is coming from
+        const d = Math.hypot(dx, dy) + Math.hypot(x - ax, y - ay) * 0.01;
+        if (d < bd) { bd = d; best = i; }
+      }
+    }
+    return best;
   }
 
   // Tiles from a (exclusive) to b (inclusive) in a straight-ish line (erasing).

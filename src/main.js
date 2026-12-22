@@ -21,4 +21,22 @@ async function boot() {
   }
 }
 
+// A newer version deployed? Safari can keep the old page for a while (and
+// longer from the Home Screen), so look once and reload onto the new one.
+async function freshen() {
+  try {
+    const mine = [...document.scripts].map((x) => x.src).find((x) => /assets\/index-/.test(x));
+    if (!mine || sessionStorage.getItem('inkwell-reloaded')) return;
+    const html = await (await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' })).text();
+    const live = html.match(/assets\/index-[^"']+\.js/)?.[0];
+    if (live && !mine.endsWith(live)) {
+      sessionStorage.setItem('inkwell-reloaded', '1');
+      window.__game?.persist?.();
+      location.reload();
+    }
+  } catch { /* offline: carry on */ }
+}
+
 boot();
+setTimeout(freshen, 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { sessionStorage.removeItem('inkwell-reloaded'); freshen(); } });
