@@ -210,3 +210,7 @@
 .gazette .mast { font-size: 14px; letter-spacing: 4px; text-transform: uppercase; border-bottom: 3px double #2a1d1b; padding-bottom: 4px; margin-bottom: 6px; }
 .gazette .head { font-size: 28px; font-weight: 600; line-height: 1.1; }
 .gazette .sub { font-size: 16px; margin-top: 4px; }
+
+/* relax mode: only the world (and the clock) */
+body.relax .toolbar, body.relax .top-buttons, body.relax .title, body.relax .panel, body.relax .coins { opacity: 0; pointer-events: none; transition: opacity 1.2s; }
+.toolbar, .top-buttons, .title, .coins { transition: opacity 0.4s; }

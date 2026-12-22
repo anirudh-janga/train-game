@@ -36,7 +36,10 @@ export class UI {
     this.gear = el('button', 'pbtn gear-btn', icon('gear', 3));
     this.gear.title = 'Settings';
     this.gear.onclick = () => game.openSettings();
-    tb.append(this.board, this.gear);
+    this.film = el('button', 'pbtn gear-btn', icon('camera', 3));
+    this.film.title = 'Relax: let the camera wander';
+    this.film.onclick = (e) => { e.stopPropagation(); game.relax.toggle(true); };
+    tb.append(this.film, this.board, this.gear);
     root.append(tb);
 
     this.toolbar = el('div', 'toolbar frame wood');

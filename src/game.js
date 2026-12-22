@@ -25,6 +25,7 @@ import { Cargo } from './fun/cargo.js';
 import { Gazette } from './fun/gazette.js';
 import { Manager } from './rail/auto.js';
 import { Growth } from './fun/growth.js';
+import { Relax } from './fun/relax.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -70,6 +71,7 @@ export class Game {
     this.gazette = new Gazette(this);
     this.manager = new Manager(this);
     this.growth = new Growth(this);
+    this.relax = new Relax(this);
     this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
     this.trains = new Trains(this);
     this.owned = new Set(['tank', ...(this.save?.owned || [])]);
@@ -119,7 +121,7 @@ export class Game {
     this.input = new Input(this.canvas, this.view, {
       wantsDrag: () => (this.tool === 'track' || this.tool === 'erase' || (this.tool === 'decor' && !!this.decorate.item)) && this.view.scale >= 1,
       onTap: (x, y) => this.onTap(x, y),
-      onAnyTouch: () => { if (this.follow) { this.follow = null; } },
+      onAnyTouch: () => { if (this.relax.on) this.relax.toggle(false); if (this.follow) { this.follow = null; } },
       onDragStart: (x, y) => (this.tool === 'decor' ? this.decorate.start(x, y) : this.builder.start(x, y, this.tool)),
       onDragMove: (x, y) => (this.tool === 'decor' ? this.decorate.move(x, y) : this.builder.move(x, y)),
       onDragEnd: () => (this.tool === 'decor' ? this.decorate.finish() : this.builder.finish()),
@@ -389,11 +391,12 @@ export class Game {
     this.gazette.update(dt);
     this.manager.update(dt);
     this.growth.update(dt);
+    this.relax.update(dt);
     if (this.follow) {
       if (!this.trains.list.includes(this.follow)) this.follow = null;
       else {
         const P = this.trains.along(this.follow, 30, {});
-        const k = 1 - Math.exp(-dt * 3);
+        const k = 1 - Math.exp(-dt * (this.relax.on ? 1.2 : 3));
         v.cx += (P.x - v.cx) * k;
         v.cy += (P.y - v.cy) * k;
         v.clamp();
