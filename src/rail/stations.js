@@ -41,7 +41,7 @@ export class Stations {
       const foot = this.footprint(tx, ty, vertical, vertical ? sx : sy);
       const ok = foot.every(([x, y]) => {
         const j = y * W + x, k = KINDS[w.objKind[j]];
-        return w.inside(x, y) && !isWater(w.tiles[j]) && w.tiles[j] !== T.STONE && !tr.has(j) && !this.at[j] && !(k && BUILT.has(k));
+        return w.inside(x, y) && !isWater(w.tiles[j]) && w.tiles[j] !== T.STONE && !tr.has(j) && !this.at[j] && !this.game.cargo?.at[j] && !(k && BUILT.has(k));
       });
       if (ok) return { x: tx, y: ty, vertical, side: vertical ? sx : sy, town };
     }

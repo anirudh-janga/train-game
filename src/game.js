@@ -21,6 +21,7 @@ import { settings } from './settings.js';
 import { settingsPanel } from './ui/settingspanel.js';
 import { Requests } from './fun/requests.js';
 import { Festivals } from './fun/festivals.js';
+import { Cargo } from './fun/cargo.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -62,6 +63,7 @@ export class Game {
     this.stations.load(this.save?.stations); // before clearing, so closing one can restore its plot
     for (const i of this.cleared) if (i >= 0 && i < W * H) this.world.objKind[i] = 0;
     this.decorate.loadDecor(this.save?.mine);
+    this.cargo = new Cargo(this);
     this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
     this.trains = new Trains(this);
     this.owned = new Set(['tank', ...(this.save?.owned || [])]);
@@ -72,6 +74,7 @@ export class Game {
     this.trains.whistle = (t) => this.audio.whistle(t);
     this.requests = new Requests(this);
     this.festivals = new Festivals(this);
+    this.onArrive = (t, st) => this.cargo.onArrive(t, st);
     this.onEarn = (c, t, st, from) => { this.audio.coins(t); this.requests.onArrive(t, st, from); };
     settings.on((k) => {
       if (k === 'season') this._calT = 0;
@@ -82,8 +85,9 @@ export class Game {
       { collect: (list, vis) => this.trains.collect(list, vis, this.season) },
       { collect: (list) => this.life.collect(list) },
       { collect: (list, vis) => this.festivals.collect(list, vis, this.season) },
+      { collect: (list, vis) => this.cargo.collect(list, vis, this.season) },
     ];
-    this.renderer.mapLayers = [(ctx) => { this.builder.drawMap(ctx); this.stations.drawMap(ctx); this.trains.drawMap(ctx); }];
+    this.renderer.mapLayers = [(ctx) => { this.builder.drawMap(ctx); this.stations.drawMap(ctx); this.trains.drawMap(ctx); this.cargo.drawMap(ctx, this.view); }];
     this.world.on((ev) => {
       if (ev.type === 'object') this.renderer.overviewDirty = true;
     });
@@ -146,7 +150,9 @@ export class Game {
     for (const end of [path, [...path].reverse()]) {
       const e = end[0], ex = e % W, ey = (e / W) | 0;
       const town = st.nearestTown(ex, ey);
-      if (!town || Math.hypot(town.x - ex, town.y - ey) > town.R + 8) continue;
+      const nearTown = town && Math.hypot(town.x - ex, town.y - ey) <= town.R + 8;
+      const nearMill = this.cargo.list.some((q) => Math.hypot(q.x - ex, q.y + 1 - ey) < 7);
+      if (!nearTown && !nearMill) continue;
       if (st.list.some((s) => Math.hypot(s.x - ex, s.y - ey) < 12)) continue;
       for (let k = 1; k < Math.min(14, end.length - 1); k++) {
         const i = end[k], plan = st.plan(i % W, (i / W) | 0);
@@ -168,7 +174,7 @@ export class Game {
       const mid = path[Math.floor(path.length / 2)];
       const onLine = this.trains.list.some((t) => t.trail.some((sg) => path.includes(sg.i)));
       if (!onLine) {
-        const t = this.trains.place(mid, { engine: 'tank', paint: ['green', 'red', 'blue', 'maroon'][this.trains.list.length % 4], cars: ['coach', 'coach', 'van'] });
+        const t = this.trains.place(mid, { engine: 'tank', paint: ['green', 'red', 'blue', 'maroon'][this.trains.list.length % 4], cars: ['coach', 'wagon', 'wagon'] });
         if (t && !t.why) this.ui.headline('Golden spike!', `${ends[0].name} and ${ends[1].name} are joined by rail. ${t.name} makes the first run.`);
         else this.ui.headline('A new line opens', `${ends[0].name} and ${ends[1].name} are joined by rail. Tap the line with the Train tool to send a train.`);
       } else this.ui.headline('A new line opens', `${ends[0].name} and ${ends[1].name} are joined by rail.`);
@@ -353,7 +359,7 @@ export class Game {
   }
 
   persist() {
-    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize() });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize(), cargo: this.cargo.serialize() });
   }
 
   frame(now) {

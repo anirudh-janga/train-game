@@ -438,6 +438,7 @@ export class Trains {
     if (t.lastStop !== st.id) this.pay(t, st);
     t.lastStop = st.id;
     t.odo = 0;
+    this.game.onArrive?.(t, st);
   }
 
   pay(t, st) {
@@ -594,7 +595,7 @@ export class Trains {
   // ---- saving ----
   serialize() {
     return this.list.map((t) => ({
-      name: t.name, engine: t.engine, paint: t.paint, cars: t.carTypes, cargo: t.cargo, earned: t.earned,
+      name: t.name, engine: t.engine, paint: t.paint, cars: t.carTypes, cargo: t.cargo, earned: t.earned, load: t.load || null, loadFrom: t.loadFrom ?? -1,
       trail: this.under(t).flatMap((q) => [q.i, q.from, q.to]), s: t.s, flipped: t.flipped,
     }));
   }
@@ -615,11 +616,12 @@ export class Trains {
             s: Math.min(o.s || 0, segLen(trail[trail.length - 1])), v: 0, route: [], stopSeg: null, state: 'run', dwell: 0, wait: 0, odo: 0,
             earned: o.earned || 0, lastStop: -1, visits: {}, target: -1, puffT: 0, beat: 0, flipped: !!o.flipped, cargo: spec.cargo || 'logs',
           };
+          if (o.load) { t.load = o.load; t.loadFrom = o.loadFrom; }
           this.list.push(t);
           this.plan(t);
         } else if (trail.length) {
           t = this.place(trail[trail.length - 1].i, spec);
-          if (t && !t.why) t.earned = o.earned || 0;
+          if (t && !t.why) { t.earned = o.earned || 0; if (o.load) { t.load = o.load; t.loadFrom = o.loadFrom; t.cargo = o.cargo; } }
           else this.lost = (this.lost || []).concat(o.name);
         }
       } catch (e) { /* skip a damaged train */ }

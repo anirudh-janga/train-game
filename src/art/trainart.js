@@ -203,6 +203,8 @@ const CARS = {
       if (cargo === 'hay') return (Math.round(u * 2 + v) & 3) ? '#f7d04a' : '#e0a52b';
       if (cargo === 'pumpkins') return ((Math.round(u) & 3) < 2) !== ((Math.round(v + 10) & 3) < 2) ? '#ea8a3a' : '#c9612a';
       if (cargo === 'coal') return (Math.round(u * 1.7 + v * 2.3) & 3) === 0 ? '#55525f' : C.ink;
+      if (cargo === 'fish') return ((Math.round(u * 2) + Math.round(v)) & 3) === 0 ? '#7fa3c4' : (Math.round(v + 10) & 1) ? '#bcd3e6' : '#a6c2dc';
+      if (cargo === 'milk') return ((Math.round(u) & 3) === 0 || (Math.round(v + 10) & 3) === 0) ? '#c9c4bb' : '#f4f1ea';
       if (cargo === 'apples') return ((Math.round(u) + Math.round(v)) & 1) ? '#d24a35' : '#a3302c';
       return '#6e4128';
     },
