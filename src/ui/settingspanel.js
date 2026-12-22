@@ -9,6 +9,7 @@ const CHOICES = {
 
 export function settingsPanel(game) {
   const root = el('div', 'designer');
+  let armed = false, timer = 0;
   const render = () => {
     root.innerHTML = '';
     root.append(el('h2', '', 'Settings'));
@@ -34,6 +35,20 @@ export function settingsPanel(game) {
       }
       root.append(r);
     }
+    root.append(el('h3', '', 'Railway'));
+    const cr = el('div', 'row');
+    const n = game.track.tiles.size;
+    const clear = el('button', 'pbtn small' + (armed ? ' danger' : ''), armed ? 'Tap again to clear everything' : 'Clear all track');
+    clear.disabled = !n;
+    clear.onclick = () => {
+      if (!armed) { armed = true; render(); clearTimeout(timer); timer = setTimeout(() => { armed = false; render(); }, 4000); return; }
+      armed = false;
+      const tiles = game.clearAllTrack();
+      game.ui.toast(`Cleared ${tiles} tiles of track, with their stations and trains`, 3500);
+      render();
+    };
+    cr.append(clear);
+    root.append(cr, el('p', 'muted', n ? 'Takes up every line, station and train so you can start the railway afresh. Your decorations stay.' : 'No track laid yet.'));
     const br = el('div', 'row end');
     const close = el('button', 'pbtn', 'Close');
     close.onclick = () => game.ui.showPanel(null);
