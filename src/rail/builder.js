@@ -192,6 +192,31 @@ export class Builder {
     ctx.restore();
   }
 
+  // Lay an extra route the game planned itself (a second track). With merge,
+  // it joins the last Undo step, so Undo takes the whole line away at once.
+  layExtra(path, merge) {
+    const keep = this.removed;
+    this.removed = [];
+    this.track.begin();
+    for (let k = 0; k < path.length; k++) {
+      const i = path[k], x = i % W, y = (i / W) | 0;
+      if (!this.isTunnelTile(i)) this.clearObject(x, y);
+      if (k > 0 && this.isTunnelTile(i) !== this.isTunnelTile(path[k - 1])) this.cutting({ x: path[k - 1] % W, y: (path[k - 1] / W) | 0 }, { x, y });
+    }
+    this.track.lay(path);
+    const rec = this.track.end();
+    const added = this.game.decorate ? dress(this.game, path) : [];
+    const h = this.history[this.history.length - 1];
+    if (merge && h) {
+      for (const [k, v] of rec) if (!h.rec.has(k)) h.rec.set(k, v);
+      h.removed.push(...this.removed);
+      h.added = (h.added || []).concat(added);
+    }
+    this.removed = keep;
+    this.anim = { path, t0: this.game.time, added };
+    this.game.stations?.validate();
+  }
+
   isTunnelTile(i) { return this.world.tiles[i] === T.STONE; }
 
   // A second finger came down: keep the planned route on screen while the

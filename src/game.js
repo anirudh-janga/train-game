@@ -23,6 +23,7 @@ import { Requests } from './fun/requests.js';
 import { Festivals } from './fun/festivals.js';
 import { Cargo } from './fun/cargo.js';
 import { Gazette } from './fun/gazette.js';
+import { Manager } from './rail/auto.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -66,6 +67,7 @@ export class Game {
     this.decorate.loadDecor(this.save?.mine);
     this.cargo = new Cargo(this);
     this.gazette = new Gazette(this);
+    this.manager = new Manager(this);
     this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
     this.trains = new Trains(this);
     this.owned = new Set(['tank', ...(this.save?.owned || [])]);
@@ -101,11 +103,7 @@ export class Game {
     this.ui = new UI(this.uiRoot, this);
     this.ui.setTools([
       { id: 'hand', icon: 'hand', label: 'Look' },
-      { id: 'track', icon: 'track', label: 'Track' },
-      { id: 'station', icon: 'station', label: 'Station' },
-      { id: 'train', icon: 'train', label: 'Train' },
-      { id: 'decor', icon: 'decor', label: 'Decorate' },
-      { id: 'erase', icon: 'erase', label: 'Remove' },
+      { id: 'track', icon: 'track', label: 'Build' },
       { id: 'undo', icon: 'undo', label: 'Undo', action: true },
     ]);
     this.setTool('hand');
@@ -156,32 +154,32 @@ export class Game {
       const nearMill = this.cargo.list.some((q) => Math.hypot(q.x - ex, q.y + 1 - ey) < 7);
       if (!nearTown && !nearMill) continue;
       if (st.list.some((s) => Math.hypot(s.x - ex, s.y - ey) < 12)) continue;
-      for (let k = 1; k < Math.min(14, end.length - 1); k++) {
+      for (let k = 1; k < Math.min(30, Math.floor(end.length / 2)); k++) {
         const i = end[k], plan = st.plan(i % W, (i / W) | 0);
         if (plan.why) continue;
-        const s = st.add(plan);
-        made.push(s);
+        made.push(st.add(plan, true));
         break;
       }
     }
-    if (!made.length) return;
-    // the stations this line reaches (new ones and any already on it)
+    // the stations this line reaches at its ends (new ones and any already there)
     const ends = [];
     for (const end of [path, [...path].reverse()]) {
-      const e = end[0];
-      const s = st.list.filter((q) => Math.hypot(q.x - (e % W), q.y - ((e / W) | 0)) < 16).sort((a, b) => Math.hypot(a.x - (e % W), a.y - ((e / W) | 0)) - Math.hypot(b.x - (e % W), b.y - ((e / W) | 0)))[0];
+      const e = end[0], ex = e % W, ey = (e / W) | 0;
+      const s = st.list.filter((q) => Math.hypot(q.x - ex, q.y - ey) < 16).sort((a, b) => Math.hypot(a.x - ex, a.y - ey) - Math.hypot(b.x - ex, b.y - ey))[0];
       if (s) ends.push(s);
     }
+    const mids = this.manager.onLine(path, ends);
+    const named = [...made, ...mids].map((s) => s.name);
     if (ends.length === 2 && ends[0] !== ends[1]) {
-      const mid = path[Math.floor(path.length / 2)];
       const onLine = this.trains.list.some((t) => t.trail.some((sg) => path.includes(sg.i)));
       if (!onLine) {
-        const t = this.trains.place(mid, { engine: 'tank', paint: ['green', 'red', 'blue', 'maroon'][this.trains.list.length % 4], cars: ['coach', 'wagon', 'wagon'] });
-        if (t && !t.why) this.ui.headline('Golden spike!', `${ends[0].name} and ${ends[1].name} are joined by rail. ${t.name} makes the first run.`);
-        else this.ui.headline('A new line opens', `${ends[0].name} and ${ends[1].name} are joined by rail. Tap the line with the Train tool to send a train.`);
+        const mid = path[Math.floor(path.length / 2)];
+        const engine = this.manager.bestEngine();
+        const t = this.trains.place(mid, { engine, paint: ['green', 'red', 'blue', 'maroon'][this.trains.list.length % 4], cars: ['coach', 'wagon', 'wagon'] });
+        if (t && !t.why) { this.owned.add(engine); this.ui.headline('Golden spike!', `${ends[0].name} and ${ends[1].name} are joined by rail${mids.length ? `, calling at ${mids.map((s) => s.name).join(', ')}` : ''}. ${t.name} makes the first run.`); }
       } else this.ui.headline('A new line opens', `${ends[0].name} and ${ends[1].name} are joined by rail.`);
-    } else {
-      this.ui.toast(`${made.map((s) => s.name).join(' and ')} station opened · draw a line to another town to run trains`, 3500);
+    } else if (named.length) {
+      this.ui.toast(`${named.join(' and ')} station opened · draw on to another town and trains will start running`, 3500);
     }
     this.persist();
   }
@@ -228,7 +226,7 @@ export class Game {
     if (id === 'train' && this.tool !== 'train') this.ui.toast('Tap the track where your new train should start');
     if (id === 'track' && this.tool !== 'track' && !this._trackHint) {
       this._trackHint = true;
-      this.ui.toast('Drag from where the line starts to where it ends · let go to build');
+      this.ui.toast('Drag from one town to another · stations, trains and scenery follow by themselves');
     }
     this.tool = id;
     this.ui.setActive(id);
@@ -361,7 +359,7 @@ export class Game {
   }
 
   persist() {
-    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize(), cargo: this.cargo.serialize(), gazette: this.gazette.serialize() });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize(), cargo: this.cargo.serialize(), gazette: this.gazette.serialize(), auto: this.manager.serialize() });
   }
 
   frame(now) {
@@ -387,6 +385,7 @@ export class Game {
     this.life.update(dt, v);
     this.requests.update(dt);
     this.gazette.update(dt);
+    this.manager.update(dt);
     if (this.follow) {
       if (!this.trains.list.includes(this.follow)) this.follow = null;
       else {

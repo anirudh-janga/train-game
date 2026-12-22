@@ -211,16 +211,23 @@ export class Trains {
   // One breadth-first search over (tile, exit edge) states from the head,
   // allowing reversals at buffer stops, that finds the first way into every
   // station it can reach. Returns Map station id -> path of segments.
-  search(start, limit = 30000) {
+  // Every reachable station from a train's position, by the quickest way.
+  // Tiles under other trains count as a long way round, so on double track
+  // and passing loops a train takes the free line.
+  search(start, limit = 30000, self = null) {
     const key = (q) => q.i * 5 + (q.to + 1);
     const tileSt = new Map();
     for (const st of this.game.stations.list) for (const i of st.tiles) tileSt.set(i, st.id);
+    const busy = new Set();
+    for (const t of this.list) if (t !== self) for (const q of t.trail) busy.add(q.i);
     const seen = new Map();
     seen.set(key(start), null);
     const found = new Map();
-    let frontier = [start], n = 0;
-    while (frontier.length && n < limit && found.size < tileSt.size) {
-      const nf = [];
+    const buckets = [[start]];
+    let n = 0;
+    for (let lv = 0; lv < buckets.length && n < limit && found.size < tileSt.size; lv++) {
+      const frontier = buckets[lv];
+      if (!frontier) continue;
       for (const q of frontier) {
         n++;
         const sid = q !== start ? tileSt.get(q.i) : undefined;
@@ -242,10 +249,10 @@ export class Trains {
           const k = key(o);
           if (seen.has(k)) continue;
           seen.set(k, q);
-          nf.push(o);
+          const at = lv + 1 + (busy.has(o.i) ? 25 : 0) + (o.rev ? 12 : 0);
+          (buckets[at] ||= []).push(o);
         }
       }
-      frontier = nf;
     }
     return found;
   }
@@ -258,7 +265,7 @@ export class Trains {
     t.needPlan = false;
     t.target = -1;
     if (!st.length) return;
-    const found = this.search(t.trail[t.trail.length - 1]);
+    const found = this.search(t.trail[t.trail.length - 1], 30000, t);
     let best = null;
     for (const s of st) {
       if (!found.has(s.id) || (s.id === t.lastStop && st.length > 1 && found.size > 1)) continue;

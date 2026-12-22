@@ -91,7 +91,7 @@ export class Planner {
 
   // Plan from tile a to tile b. `hint` is the direction the drag first went.
   // Returns { path: [tile...], why } (path empty when there is no way).
-  plan(a, b, hint = -1) {
+  plan(a, b, hint = -1, opt = null) {
     const ax = a % W, ay = (a / W) | 0, bx = b % W, by = (b / W) | 0;
     if (a === b) return { path: [a] };
     if (Math.abs(ax - bx) + Math.abs(ay - by) > MAX_LEN) return { path: [], why: 'That’s a long way: lay it in shorter stretches' };
@@ -160,6 +160,10 @@ export class Planner {
             if (!across || tr.stubs[ni]) continue;
             c += CROSS;
           }
+        }
+        if (opt?.hug) {
+          if (opt.hug.has(ni) && !end) continue; // don't run along the first line itself
+          if (!end && !opt.near.has(ni)) c += 5; // stay right beside it
         }
         const t = w.tiles[ni];
         if (t === T.WATER || t === T.DEEP) c += BRIDGE;
