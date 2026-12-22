@@ -111,6 +111,7 @@ export class Game {
   onTap(wx, wy) {
     const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
     if (this.tool === 'erase' && this.view.scale >= 1) {
+      if (!this.world.inside(tx, ty)) return;
       this.builder.mode = 'erase';
       this.track.begin();
       this.track.clear(ty * W + tx);
