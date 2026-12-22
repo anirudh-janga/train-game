@@ -79,6 +79,7 @@ export function trainDesigner(opts) {
     root.append(el('h3', '', 'Paint'));
     const pr = el('div', 'row');
     for (const [k, p] of Object.entries(PAINTS)) {
+      if (p.lock && !(opts.unlocked?.(p.lock))) continue;
       const b = el('button', 'swatch' + (spec.paint === k ? ' on' : ''));
       b.style.background = `linear-gradient(180deg, ${p.light} 0 30%, ${p.body} 30% 75%, ${p.trim} 75% 88%, ${p.dark} 88%)`;
       b.title = p.name;

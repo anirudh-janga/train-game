@@ -16,6 +16,9 @@ export const PAINTS = {
   maroon: { name: 'Plum maroon', body: '#6e2a3e', dark: '#4a1b2a', light: '#93405a', trim: '#e0a52b' },
   cream: { name: 'Seaside cream', body: '#ecdcb0', dark: '#c9b48a', light: '#fff4d2', trim: '#3e57a8' },
   yellow: { name: 'Buttercup', body: '#e0a52b', dark: '#a8701c', light: '#f7d04a', trim: '#34323d' },
+  gold: { name: 'Gold leaf', lock: 'gold', body: '#c9962a', dark: '#8a6418', light: '#f2d36a', trim: '#2a1d1b' },
+  royal: { name: 'Royal purple', lock: 'royal', body: '#5a2f7a', dark: '#3a1d52', light: '#8a5aaa', trim: '#f2d36a' },
+  aurora: { name: 'Aurora', lock: 'aurora', body: '#2f8a7a', dark: '#2a4a7a', light: '#7ae0b0', trim: '#c88ae0' },
   teal: { name: 'Kingfisher teal', body: '#2f7f86', dark: '#1d555c', light: '#4fa7ad', trim: '#f07a4f' },
 };
 

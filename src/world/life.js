@@ -54,7 +54,7 @@ const DUCK = [
   sprite(['.gg....', 'ogkg...', '.bbbbbb', '..bbbb.'], { g: '#2f6b34', k: '#111', o: '#f0a020', b: '#8a6a4a' }),
 ];
 
-const LIGHT_KINDS = { lamp: 1, cottage: 2, townhouse: 2, shop: 2, church: 3, hall: 3, clock: 1 };
+const LIGHT_KINDS = { lantern: 1, lamp: 1, cottage: 2, townhouse: 2, shop: 2, church: 3, hall: 3, clock: 1 };
 
 export class Life {
   constructor(game) {
@@ -65,6 +65,8 @@ export class Life {
     this.big = glowSprite(24, '255,214,140');
     this.firefly = glowSprite(4, '210,255,120');
     this.head = glowSprite(18, '255,240,190');
+    this.glows = new Map();
+    this.glow = (rgb, r = 3) => { const k = rgb + r; let c = this.glows.get(k); if (!c) { c = glowSprite(r, rgb); this.glows.set(k, c); } return c; };
     this.lightKind = new Uint8Array(KINDS.length);
     KINDS.forEach((k, i) => { if (k && LIGHT_KINDS[k]) this.lightKind[i] = LIGHT_KINDS[k]; });
     this.birds = [];
@@ -129,6 +131,7 @@ export class Life {
     const weather = (this._wT = (this._wT || 0) - dt) > 0 ? this._weather : (this._wT = 15, this._weather = this.weather());
     const dark = darkness(this.hour());
     this.state = { weather, dark };
+    this.game.festivals?.update(dt, dark, view);
     if (view.scale < 1) return;
     const a = view.toWorld(0, 0), b = view.toWorld(innerWidth, innerHeight);
     const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, span = Math.max(b.x - a.x, b.y - a.y);
@@ -181,7 +184,7 @@ export class Life {
     while (this.clouds.length < wantClouds) this.clouds.push({ x: a.x - 400 - Math.random() * 600 + (this.clouds.length === 0 ? Math.random() * (b.x - a.x + 600) : 0), y: a.y - 100 + Math.random() * (b.y - a.y + 100), s: 1 + Math.random() * 1.5 });
     for (const c of this.clouds) c.x += this.wind * 1.6 * dt;
     // rain, snow, petals and leaves (screen space)
-    const want = weather === 'rain' ? 220 : weather === 'snow' ? 160 : season === 'spring' && weather === 'clear' && dark < 0.5 ? 24 : season === 'autumn' && dark < 0.5 ? 24 : 0;
+    const want = weather === 'rain' ? 220 : weather === 'snow' ? 160 : season === 'spring' && weather === 'clear' && dark < 0.5 ? (this.game.festivals?.cur?.id === 'blossom' ? 60 : 24) : season === 'autumn' && dark < 0.5 ? 24 : 0;
     const kind = weather === 'rain' ? 'rain' : weather === 'snow' ? 'snow' : season === 'spring' ? 'petal' : 'leaf';
     if (this.dropKind !== kind) { this.drops = []; this.dropKind = kind; }
     while (this.drops.length < want) this.drops.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, s: 0.5 + Math.random(), ph: Math.random() * 6 });
@@ -233,7 +236,7 @@ export class Life {
     const wet = st.weather === 'rain' || st.weather === 'snow' ? 0.12 : st.weather === 'cloudy' ? 0.06 : 0;
     if (dark > 0 || wet) {
       const dusk = h > 12 ? '#f0a070' : '#f4b8a0';
-      let col = dark < 0.5 ? mix('#ffffff', dusk, dark * 2 * 0.4) : mix(mix('#ffffff', dusk, 0.4), '#46569a', (dark - 0.5) * 2);
+      let col = dark < 0.5 ? mix('#ffffff', dusk, dark * 2 * 0.4) : mix(mix('#ffffff', dusk, 0.4), this.game.season === 'winter' ? '#5a6aa6' : '#46569a', (dark - 0.5) * 2);
       if (wet) col = mix(col, '#8a94a8', wet * 2);
       const a = view.toWorld(0, 0), b = view.toWorld(innerWidth, innerHeight);
       ctx.globalCompositeOperation = 'multiply';
@@ -280,6 +283,8 @@ export class Life {
         }
       }
     }
+    this.game.festivals?.lights(ctx, view, k, this.glow);
+    ctx.globalCompositeOperation = 'lighter';
     for (const f of this.flies) {
       if (!f.night) continue;
       ctx.globalAlpha = k * (0.4 + 0.6 * Math.max(0, Math.sin(f.ph)));

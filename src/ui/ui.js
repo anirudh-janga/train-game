@@ -29,10 +29,15 @@ export class UI {
     hud.append(this.clock, this.coins);
     root.append(hud);
 
+    const tb = el('div', 'top-buttons');
+    this.board = el('button', 'pbtn gear-btn', icon('scroll', 3) + '<span class="badge"></span>');
+    this.board.title = 'Town requests';
+    this.board.onclick = () => game.openBoard();
     this.gear = el('button', 'pbtn gear-btn', icon('gear', 3));
     this.gear.title = 'Settings';
     this.gear.onclick = () => game.openSettings();
-    root.append(this.gear);
+    tb.append(this.board, this.gear);
+    root.append(tb);
 
     this.toolbar = el('div', 'toolbar frame wood');
     root.append(this.toolbar);

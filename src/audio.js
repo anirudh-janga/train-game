@@ -229,6 +229,23 @@ export class Audio {
     [76, 79, 84].forEach((m, k) => this.note(hz(m), t + k * 0.07, 0.25, 0.08, 'pulse', this.sfx));
   }
 
+  fanfare() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.02;
+    [72, 76, 79, 84, 79, 84].forEach((m, k) => this.note(hz(m), t + k * 0.09, k === 5 ? 0.6 : 0.2, 0.09, 'pulse', this.sfx));
+  }
+
+  pop() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, src = c.createBufferSource();
+    src.buffer = this.noise;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+    src.connect(f); f.connect(g); g.connect(this.sfx);
+    src.start(t, Math.random()); src.stop(t + 0.6);
+  }
+
   click() {
     if (!this.ctx) return;
     this.note(1200, this.ctx.currentTime, 0.05, 0.04, 'square', this.sfx);
