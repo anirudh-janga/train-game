@@ -117,7 +117,7 @@ export class Game {
       onDragStart: (x, y) => (this.tool === 'decor' ? this.decorate.start(x, y) : this.builder.start(x, y, this.tool)),
       onDragMove: (x, y) => (this.tool === 'decor' ? this.decorate.move(x, y) : this.builder.move(x, y)),
       onDragEnd: () => (this.tool === 'decor' ? this.decorate.finish() : this.builder.finish()),
-      onDragCancel: () => (this.tool === 'decor' ? this.decorate.finish() : this.builder.finish()),
+      onDragCancel: () => (this.tool === 'decor' ? this.decorate.finish() : this.builder.cancel()),
     });
 
     setInterval(() => this.persist(), 10000);
@@ -151,6 +151,7 @@ export class Game {
 
   setTool(id) {
     this.audio?.click();
+    this.builder?.dropPending();
     if (id === 'undo') {
       if (!this.builder.undo()) this.ui.toast('Nothing to undo');
       return;
@@ -165,7 +166,7 @@ export class Game {
     if (id === 'train' && this.tool !== 'train') this.ui.toast('Tap the track where your new train should start');
     if (id === 'track' && this.tool !== 'track' && !this._trackHint) {
       this._trackHint = true;
-      this.ui.toast('Draw with one finger to lay track · two fingers move the map');
+      this.ui.toast('Drag from where the line starts to where it ends · let go to build');
     }
     this.tool = id;
     this.ui.setActive(id);
@@ -346,6 +347,7 @@ export class Game {
     this.renderer.draw(v, this.time, this.season);
     this.life.drawWorld(ctx, v);
     drawLabels(this, ctx);
+    this.builder.drawPreview(ctx, v);
     this.trains.drawOverlay(ctx, v);
     this.life.drawScreen(ctx, v);
     requestAnimationFrame((t) => this.frame(t));

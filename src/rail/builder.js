@@ -1,6 +1,7 @@
-import { TILE, W, H, T, KINDS, BUILT } from '../world/world.js';
+import { TILE, W, H, T, KINDS, BUILT, isWater } from '../world/world.js';
 import { trackTile } from './trackart.js';
-import { opp } from './track.js';
+import { Planner } from './planner.js';
+import { dress, undress } from './scenery.js';
 import { C } from '../art/palette.js';
 import { Pix } from '../art/pixel.js';
 
@@ -12,6 +13,7 @@ export class Builder {
     this.track = game.track;
     this.world = game.world;
     this.history = [];
+    this.planner = new Planner(game);
   }
 
   canBuild(x, y) {
@@ -27,15 +29,33 @@ export class Builder {
     return true;
   }
 
+  // Track is laid as a planned route: press where it starts, drag to where
+  // it should go, and a ghost railway shows the tidy way between (long
+  // straights, few bends, around buildings). Let go to build it.
   start(wx, wy, mode) {
     this.mode = mode;
-    this.track.begin();
     this.removed = [];
     this.last = null;
-    this.entry = -1; // edge the stroke entered the current tile by
-    this.dir = -1;
     this.blocked = false;
-    this.move(wx, wy);
+    this.preview = null;
+    const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
+    if (mode === 'erase') { this.track.begin(); this.move(wx, wy); return; }
+    if (!this.world.inside(tx, ty)) return;
+    const i = ty * W + tx;
+    // picking up the end of a route planned before a two-finger pan
+    const pd = this.pending;
+    this.pending = null;
+    if (pd && pd.b >= 0 && Math.abs((pd.b % W) - tx) <= 2 && Math.abs(((pd.b / W) | 0) - ty) <= 2) {
+      this.a = pd.a; this.b = -1; this.hint = pd.hint; this.preview = pd.preview;
+      return;
+    }
+    if (this.game.stations?.onRails(i)) { this.why = 'Those are a station’s rails: start beyond the platform'; this.blocked = true; return; }
+    const why = this.planner.blocked(i);
+    if (why && !this.track.has(i)) { this.why = why; this.blocked = true; return; }
+    this.a = i;
+    this.b = -1;
+    this.hint = -1;
+    this.preview = { path: [i], ok: true };
   }
 
   move(wx, wy) {
@@ -46,28 +66,155 @@ export class Builder {
       this.last = { x: tx, y: ty };
       return;
     }
-    if (!this.last) {
-      if (!this.canBuild(tx, ty)) return;
-      this.last = { x: tx, y: ty };
+    if (!this.preview || !this.world.inside(tx, ty)) return;
+    const b = ty * W + tx;
+    if (b === this.b) return;
+    this.b = b;
+    const ax = this.a % W, ay = (this.a / W) | 0;
+    if (this.hint < 0 && b !== this.a) this.hint = Math.abs(tx - ax) >= Math.abs(ty - ay) ? (tx > ax ? 1 : 3) : (ty > ay ? 2 : 0);
+    const r = this.planner.plan(this.a, b, this.hint);
+    if (r.path.length) { this.preview = { path: r.path, ok: true }; this.why = null; }
+    else { this.preview = { path: this.preview.ok ? this.preview.path : [this.a], ok: false, end: b }; this.why = r.why; }
+  }
+
+  // Tiles from a (exclusive) to b (inclusive) in a straight-ish line (erasing).
+  line(a, b) {
+    const out = [];
+    let x = a.x, y = a.y;
+    while (x !== b.x || y !== b.y) {
+      const dx = b.x - x, dy = b.y - y;
+      if (Math.abs(dx) >= Math.abs(dy)) x += Math.sign(dx); else y += Math.sign(dy);
+      out.push({ x, y });
+    }
+    return out;
+  }
+
+  finish() {
+    if (this.mode === 'erase') {
+      const rec = this.track.end();
+      if (rec && rec.size) { this.history.push({ rec, removed: [] }); this.game.dirty = true; }
+      this.game.stations?.validate();
+      this.last = null;
       return;
     }
-    for (const p of this.line(this.last, { x: tx, y: ty })) {
-      if (!this.canBuild(p.x, p.y)) { this.blocked = true; break; }
-      const d = p.y < this.last.y ? 0 : p.x > this.last.x ? 1 : p.y > this.last.y ? 2 : 3;
-      const li = this.last.y * W + this.last.x, pi = p.y * W + p.x;
-      // trees and rocks make way; inside a mountain the track runs in a tunnel
-      if (!this.track.isTunnel(li)) this.clearObject(this.last.x, this.last.y);
-      if (!this.track.isTunnel(pi)) this.clearObject(p.x, p.y);
-      // the tile we leave joins only this stroke's way in and way out, so
-      // crossing an existing line makes a crossing, not a tangle of turns
-      if (this.entry >= 0) this.track.join(li, this.entry, d);
-      else this.track.attach(li, d);
-      this.track.sync(li);
-      this.track.changed(li);
-      if (this.track.isTunnel(li) !== this.track.isTunnel(pi)) this.cutting(this.last, p);
-      this.entry = opp(d);
-      this.last = p;
+    const pv = this.preview;
+    this.preview = null;
+    if (this.blocked || !pv) { if (this.blocked) this.game.ui.toast(this.why || 'Can’t build there'); this.blocked = false; return; }
+    if (!pv.ok) { this.game.ui.toast(this.why || 'Can’t build there'); return; }
+    const path = pv.path;
+    if (path.length < 2) return;
+    this.track.begin();
+    for (let k = 0; k < path.length; k++) {
+      const i = path[k], x = i % W, y = (i / W) | 0;
+      if (!this.isTunnelTile(i)) this.clearObject(x, y);
+      if (k > 0) {
+        const j = path[k - 1];
+        if (this.isTunnelTile(i) !== this.isTunnelTile(j)) this.cutting({ x: j % W, y: (j / W) | 0 }, { x, y });
+      }
     }
+    this.track.lay(path);
+    const rec = this.track.end();
+    const added = this.game.decorate ? dress(this.game, path) : [];
+    this.anim = { path, t0: this.game.time, added };
+    if (rec && (rec.size || this.removed.length)) {
+      this.history.push({ rec, removed: this.removed, added });
+      if (this.history.length > 50) this.history.shift();
+      this.game.dirty = true;
+    }
+    this.game.audio?.click();
+    this.game.stations?.validate();
+  }
+
+  // A just-built line: a sweep of sparkles and dust runs along it, and each
+  // bit of new scenery pops up with a twinkle as the sweep passes.
+  drawBuild(ctx, view) {
+    const a = this.anim, el = this.game.time - a.t0, n = a.path.length;
+    const dur = Math.min(1.6, 0.4 + n * 0.02);
+    if (el > dur + 0.6 || view.scale < 1 / 4) { if (el > dur + 0.6) this.anim = null; return; }
+    ctx.save();
+    view.apply();
+    const head = (el / dur) * n;
+    for (let k = Math.max(0, Math.floor(head) - 6); k < Math.min(n, Math.ceil(head)); k++) {
+      const i = a.path[k], x = i % W, y = (i / W) | 0, age = head - k;
+      ctx.globalAlpha = Math.max(0, 1 - age / 6) * 0.8;
+      ctx.fillStyle = '#e8dcc0';
+      const r = 2 + age;
+      ctx.fillRect(x * TILE + 8 - r, y * TILE + 10 - r * 0.6, r * 2, r * 1.2);
+      ctx.fillStyle = '#fff8d0';
+      if (age < 1) { ctx.globalAlpha = 1; ctx.fillRect(x * TILE + 7, y * TILE + 2, 2, 2); ctx.fillRect(x * TILE + 4, y * TILE + 5, 1, 1); ctx.fillRect(x * TILE + 12, y * TILE + 4, 1, 1); }
+    }
+    const pos = new Map(a.path.map((i, k) => [i, k]));
+    for (const i of a.added) {
+      const x = i % W, y = (i / W) | 0;
+      // the scenery tile twinkles when the sweep reaches its nearest rail
+      let best = 0, bd = 1e9;
+      for (const [j, k] of pos) { const dd = Math.abs((j % W) - x) + Math.abs(((j / W) | 0) - y); if (dd < bd) { bd = dd; best = k; } if (bd <= 1) break; }
+      const age = head - best;
+      if (age < 0 || age > 4) continue;
+      ctx.globalAlpha = 1 - age / 4;
+      ctx.fillStyle = '#fff8d0';
+      const r = 1 + age * 2;
+      ctx.fillRect(x * TILE + 8 - r, y * TILE + 4, 1, 1); ctx.fillRect(x * TILE + 8 + r, y * TILE + 4, 1, 1);
+      ctx.fillRect(x * TILE + 8, y * TILE + 4 - r, 1, 1); ctx.fillRect(x * TILE + 8, y * TILE + 4 + r, 1, 1);
+    }
+    ctx.restore();
+  }
+
+  isTunnelTile(i) { return this.world.tiles[i] === T.STONE; }
+
+  // A second finger came down: keep the planned route on screen while the
+  // map moves; dragging from its end marker carries on planning it.
+  cancel() {
+    if (this.mode === 'erase') { this.finish(); return; }
+    if (this.preview && this.preview.path.length > 1) this.pending = { a: this.a, b: this.b, hint: this.hint, preview: this.preview };
+    this.preview = null;
+    this.blocked = false;
+  }
+
+  dropPending() { this.pending = null; }
+
+  // The ghost of the railway being planned, drawn over the world.
+  drawPreview(ctx, view) {
+    if (this.anim) this.drawBuild(ctx, view);
+    const pv = this.preview || (this.game.tool === 'track' ? this.pending?.preview : null);
+    if (!pv || view.scale < 1 / 4) return;
+    const tr = this.track, path = pv.path;
+    const t = this.game.time;
+    ctx.save();
+    view.apply();
+    ctx.imageSmoothingEnabled = false;
+    for (let k = 0; k < path.length; k++) {
+      const i = path[k], x = i % W, y = (i / W) | 0;
+      const dirTo = (j) => { const dx = (j % W) - x, dy = ((j / W) | 0) - y; return dy < 0 ? 0 : dx > 0 ? 1 : dy > 0 ? 2 : 3; };
+      let bits = 0;
+      if (k > 0) bits |= 1 << dirTo(path[k - 1]);
+      if (k < path.length - 1) bits |= 1 << dirTo(path[k + 1]);
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = pv.ok ? '#fff6d8' : '#ff8a70';
+      ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      ctx.globalAlpha = 0.85;
+      // rails of the new line, as tiles would look once built
+      const e = []; for (let d = 0; d < 4; d++) if (bits & (1 << d)) e.push(d);
+      let pairs = 0, stubs = 0;
+      if (e.length === 2) pairs = 1 << [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]].findIndex(([p, q]) => p === e[0] && q === e[1]);
+      else if (e.length === 1) stubs = 1 << e[0];
+      ctx.drawImage(trackTile(pairs | (tr.has(i) ? tr.pairs[i] : 0), stubs, isWater(this.world.tiles[i]), this.game.season), x * TILE, y * TILE);
+    }
+    // ends: a bobbing marker at each end of the route
+    for (const i of [path[0], path[path.length - 1]]) {
+      const x = i % W, y = (i / W) | 0, bob = Math.round(Math.sin(t * 5) * 1.5);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#2a1d1b';
+      ctx.fillRect(x * TILE + 5, y * TILE - 9 + bob, 6, 6);
+      ctx.fillStyle = pv.ok ? '#f7d04a' : '#d24a35';
+      ctx.fillRect(x * TILE + 6, y * TILE - 8 + bob, 4, 4);
+    }
+    if (!pv.ok && pv.end >= 0) {
+      const x = pv.end % W, y = (pv.end / W) | 0;
+      ctx.globalAlpha = 0.9; ctx.strokeStyle = '#d24a35'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x * TILE + 3, y * TILE + 3); ctx.lineTo(x * TILE + 13, y * TILE + 13); ctx.moveTo(x * TILE + 13, y * TILE + 3); ctx.lineTo(x * TILE + 3, y * TILE + 13); ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // A tunnel mouth: clear a little cutting so the portal can be seen.
@@ -79,57 +226,23 @@ export class Builder {
     if (!this.world.inside(x, y)) return;
     const k = KINDS[this.world.objKind[y * W + x]];
     if ((k && BUILT.has(k)) || this.game.stations?.at[y * W + x]) return; // never demolish buildings
+    const dec = this.game.decorate?.decor.get(y * W + x);
     const o = this.world.removeAt(x, y);
+    if (o && dec) o.decor = dec;
     if (o) { this.removed.push(o); this.game.cleared.add(y * W + x); }
-  }
-
-  // Tiles from a (exclusive) to b (inclusive). The stroke keeps its heading
-  // until it drifts 3 tiles off line, so loose finger strokes make long
-  // straights with a few bends instead of a zigzag.
-  line(a, b) {
-    const out = [];
-    let x = a.x, y = a.y;
-    while (x !== b.x || y !== b.y) {
-      const dx = b.x - x, dy = b.y - y;
-      let horiz;
-      if (this.dir === 1 || this.dir === 3) horiz = dx !== 0 && Math.sign(dx) === (this.dir === 1 ? 1 : -1) && Math.abs(dy) < 3;
-      else if (this.dir === 0 || this.dir === 2) horiz = !(dy !== 0 && Math.sign(dy) === (this.dir === 2 ? 1 : -1) && Math.abs(dx) < 3);
-      else horiz = Math.abs(dx) >= Math.abs(dy);
-      if (horiz && dx === 0) horiz = false;
-      if (!horiz && dy === 0) horiz = true;
-      if (horiz) { x += Math.sign(dx); this.dir = dx > 0 ? 1 : 3; } else { y += Math.sign(dy); this.dir = dy > 0 ? 2 : 0; }
-      out.push({ x, y });
-    }
-    return out;
-  }
-
-  finish() {
-    // the stroke's last tile gets its way in
-    if (this.mode === 'track' && this.last && this.entry >= 0) {
-      const li = this.last.y * W + this.last.x;
-      this.track.attach(li, this.entry);
-      this.track.sync(li);
-      this.track.changed(li);
-    }
-    this.entry = -1;
-    this.dir = -1;
-    const rec = this.track.end();
-    if (rec && (rec.size || this.removed.length)) {
-      this.history.push({ rec, removed: this.removed });
-      if (this.history.length > 50) this.history.shift();
-      this.game.dirty = true;
-    }
-    if (this.blocked) this.game.ui.toast(this.why || 'Can’t build there');
-    this.game.stations?.validate();
-    this.blocked = false;
-    this.last = null;
   }
 
   undo() {
     const h = this.history.pop();
     if (!h) return false;
+    if (h.added) undress(this.game, h.added);
     this.track.undo(h.rec);
-    for (const o of h.removed) { this.world.place(o.kind, o.x, o.y, o.variant); this.game.cleared.delete(o.y * W + o.x); }
+    for (const o of h.removed) {
+      this.world.place(o.kind, o.x, o.y, o.variant);
+      this.game.cleared.delete(o.y * W + o.x);
+      if (o.decor) this.game.decorate.decor.set(o.y * W + o.x, o.decor);
+    }
+    this.anim = null;
     this.game.stations?.validate();
     this.game.dirty = true;
     return true;
