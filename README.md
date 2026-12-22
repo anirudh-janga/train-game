@@ -2,7 +2,7 @@
 
 A cozy 2D pixel-art railway game inspired by Stardew Valley. Lay track across one
 huge hand-crafted-feeling continent (1536 × 1536 tiles, the same for everyone),
-run trains between towns, earn coins and spend them making the land yours.
+run trains between towns, earn coins and make the land yours. Resources are unlimited: you never run out, and nothing is ever locked behind coins (spending just takes your purse down to zero at most).
 Mountains with snowy peaks and tree lines, rivers that flow downhill to the sea,
 lakes, islands and shallow straits. It follows your real season, date and time.
 Built for iPad in Safari; it also works with a mouse or trackpad.

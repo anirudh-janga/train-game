@@ -195,10 +195,9 @@ export class Game {
         coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
         onCancel: () => this.ui.showPanel(null),
         onDone: (spec, cost) => {
-          if (cost > this.coins) { this.ui.toast('Not enough coins for that engine yet'); return; }
-          const t = this.trains.place(i, spec);
+                    const t = this.trains.place(i, spec);
           if (t.why) { this.ui.toast(t.why, 3000); return; }
-          if (cost) { this.coins -= cost; this.owned.add(spec.engine); this.ui.setCoins(this.coins); }
+          if (cost) { this.coins = Math.max(0, this.coins - cost); this.owned.add(spec.engine); this.ui.setCoins(this.coins); }
           this.lastSpec = { engine: spec.engine, paint: spec.paint, cars: spec.cars };
           this.ui.showPanel(null);
           this.setTool('hand');
@@ -281,8 +280,7 @@ export class Game {
       cargo: t.cargo, owned: this.owned, unlocked: (id) => this.requests.unlocked(id), coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
       onCancel: () => this.ui.showPanel(trainCard(this, t)),
       onDone: (spec, cost) => {
-        if (cost > this.coins) { this.ui.toast('Not enough coins for that engine yet'); return; }
-        // re-place the new consist where the old engine stands
+                // re-place the new consist where the old engine stands
         const head = t.trail[t.trail.length - 1];
         const idx = this.trains.list.indexOf(t);
         this.trains.remove(t);
@@ -293,7 +291,7 @@ export class Game {
           return;
         }
         n.earned = t.earned;
-        if (cost) { this.coins -= cost; this.owned.add(spec.engine); this.ui.setCoins(this.coins); }
+        if (cost) { this.coins = Math.max(0, this.coins - cost); this.owned.add(spec.engine); this.ui.setCoins(this.coins); }
         this.ui.showPanel(trainCard(this, n));
         this.persist();
       },

@@ -84,18 +84,22 @@ export class Builder {
     const fine = (i) => (tr.has(i) ? !st?.onRails(i) : !P.blocked(i));
     if (fine(b)) return b;
     const bx = b % W, by = (b / W) | 0, ax = this.a % W, ay = (this.a / W) | 0;
+    const reach = Math.hypot(bx - ax, by - ay);
     let best = b, bd = Infinity;
-    for (let r = 1; r <= 4 && bd === Infinity; r++) {
+    for (let r = 1; r <= 4; r++) {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         const x = bx + dx, y = by + dy;
         if (!this.world.inside(x, y)) continue;
         const i = y * W + x;
-        if (!fine(i)) continue;
-        // prefer the side the line is coming from
-        const d = Math.hypot(dx, dy) + Math.hypot(x - ax, y - ay) * 0.01;
+        if (i === this.a || !fine(i)) continue;
+        // only on the near side, toward where the line comes from
+        if (Math.hypot(x - ax, y - ay) > reach) continue;
+        // free ground first; joining another line only if nothing else is close
+        const d = Math.hypot(dx, dy) + (tr.has(i) ? 3 : 0);
         if (d < bd) { bd = d; best = i; }
       }
+      if (bd <= r) break;
     }
     return best;
   }

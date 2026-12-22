@@ -37,8 +37,7 @@ export function stationCard(game, s) {
       b.append(pic, el('div', 'cap', st.name));
       b.onclick = () => {
         if (s.style === k) return;
-        if (game.coins < RESTYLE) { game.ui.toast(`Rebuilding costs ${RESTYLE} coins`); return; }
-        game.coins -= RESTYLE; game.ui.setCoins(game.coins);
+        game.coins = Math.max(0, game.coins - RESTYLE); game.ui.setCoins(game.coins);
         s.style = k; game.persist(); render();
       };
       row.append(b);
@@ -49,8 +48,7 @@ export function stationCard(game, s) {
     const fl = el('button', 'pbtn' + (s.flowers ? ' on' : ''), s.flowers ? 'Flower boxes ✓' : `Add flower boxes · ${COIN}${FLOWERS}`);
     fl.onclick = () => {
       if (!s.flowers) {
-        if (game.coins < FLOWERS) { game.ui.toast(`Flower boxes cost ${FLOWERS} coins`); return; }
-        game.coins -= FLOWERS; game.ui.setCoins(game.coins);
+        game.coins = Math.max(0, game.coins - FLOWERS); game.ui.setCoins(game.coins);
       }
       s.flowers = !s.flowers; game.persist(); render();
     };
