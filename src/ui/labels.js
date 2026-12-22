@@ -13,7 +13,7 @@ function plate(ctx, text, x, y, size, kind) {
   ctx.fillStyle = '#4a2c1f';
   ctx.fillRect(px - u, py, w + u * 2, h);
   ctx.fillRect(px, py - u, w, h + u * 2);
-  ctx.fillStyle = kind === 'station' ? '#fff1c9' : '#f4e2b4';
+  ctx.fillStyle = kind === 'station' ? '#fff1c9' : kind === 'landmark' ? '#e4e0d6' : '#f4e2b4';
   ctx.fillRect(px, py, w, h);
   ctx.fillStyle = '#3d2a24';
   ctx.textAlign = 'center';
@@ -44,5 +44,6 @@ export function drawLabels(game, ctx) {
       plate(ctx, st.name, sc.x * dpr, sc.y * dpr + base * 1.6, base, 'station');
     }
   }
+  game.landmarks?.drawLabels(ctx, v, plate, base, a, b);
   v.apply();
 }

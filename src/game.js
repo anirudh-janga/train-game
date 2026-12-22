@@ -26,6 +26,7 @@ import { Gazette } from './fun/gazette.js';
 import { Manager } from './rail/auto.js';
 import { Growth } from './fun/growth.js';
 import { Relax } from './fun/relax.js';
+import { Landmarks } from './fun/landmarks.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -72,6 +73,7 @@ export class Game {
     this.manager = new Manager(this);
     this.growth = new Growth(this);
     this.relax = new Relax(this);
+    this.landmarks = new Landmarks(this);
     this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
     this.trains = new Trains(this);
     this.owned = new Set(['tank', ...(this.save?.owned || [])]);
@@ -173,6 +175,7 @@ export class Game {
       if (s) ends.push(s);
     }
     const mids = this.manager.onLine(path, ends);
+    this.landmarks.scan();
     const named = [...made, ...mids].map((s) => s.name);
     if (ends.length === 2 && ends[0] !== ends[1]) {
       const onLine = this.trains.list.some((t) => t.trail.some((sg) => path.includes(sg.i)));
@@ -201,6 +204,7 @@ export class Game {
     this.dirty = true;
     this.persist();
     return tiles.length;
+    this.landmarks.scan(true);
   }
 
   openBoard() {
@@ -218,6 +222,7 @@ export class Game {
     this.builder?.dropPending();
     if (id === 'undo') {
       if (!this.builder.undo()) this.ui.toast('Nothing to undo');
+      else this.landmarks.scan(true);
       return;
     }
     if (this.tool === 'decor' && id !== 'decor') { this.decorate.item = null; this.ui.showPanel(null); }
@@ -363,7 +368,7 @@ export class Game {
   }
 
   persist() {
-    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize(), cargo: this.cargo.serialize(), gazette: this.gazette.serialize(), auto: this.manager.serialize(), growth: this.growth.serialize() });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize(), cargo: this.cargo.serialize(), gazette: this.gazette.serialize(), auto: this.manager.serialize(), growth: this.growth.serialize(), landmarks: this.landmarks.serialize() });
   }
 
   frame(now) {
