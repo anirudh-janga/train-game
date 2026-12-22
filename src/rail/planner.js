@@ -62,6 +62,7 @@ export class Planner {
     const k = KINDS[w.objKind[i]];
     if (k && BUILT.has(k)) return 'Buildings are in the way: go round them, or along a street';
     if (this.game.stations?.at[i]) return 'A station is in the way';
+    if (this.game.cargo?.at[i]) return 'An industry is in the way: lay the line beside it and add a station';
     if (this.game.stations?.onRails(i)) return 'Those are a station’s rails';
     const dec = this.game.decorate?.decor.get(i);
     if (dec && !dec[2]) return 'Your decorations are in the way';
@@ -74,7 +75,7 @@ export class Planner {
     if (w.tiles[i] === T.DEEP || (w.ocean[i] && w.depth[i] > 3)) return true;
     const k = KINDS[w.objKind[i]];
     if (k && BUILT.has(k)) return true;
-    if (this.game.stations?.at[i]) return true;
+    if (this.game.stations?.at[i] || this.game.cargo?.at[i]) return true;
     const dec = this.game.decorate?.decor.get(i);
     return !!(dec && !dec[2]);
   }
