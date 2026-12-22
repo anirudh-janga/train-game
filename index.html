@@ -7,29 +7,27 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Inkwell" />
-    <meta name="theme-color" content="#f4ecd8" />
+    <meta name="theme-color" content="#2a6c9c" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
     <title>Inkwell Railways</title>
   </head>
   <body>
-    <div id="app"></div>
+    <canvas id="game"></canvas>
     <div id="ui"></div>
     <div id="loading">
-      <div class="loading-card">
+      <div>
         <h1>Inkwell Railways</h1>
-        <p class="loading-sub">a little railway, drawn by hand</p>
-        <svg class="loading-train" viewBox="0 0 120 50" aria-hidden="true">
-          <path d="M8 38 h96" stroke="#2b2a33" stroke-width="2.4" stroke-linecap="round" fill="none"/>
-          <path d="M14 34 v-14 h26 v-8 h12 v8 h28 q10 0 10 10 v4 z" stroke="#2b2a33" stroke-width="2.4" fill="#b8322a" stroke-linejoin="round"/>
-          <path d="M62 20 v-10 h6 v10" stroke="#2b2a33" stroke-width="2.4" fill="#2d2c30"/>
-          <circle cx="26" cy="36" r="5" stroke="#2b2a33" stroke-width="2.4" fill="#f4ecd8"/>
-          <circle cx="50" cy="36" r="5" stroke="#2b2a33" stroke-width="2.4" fill="#f4ecd8"/>
-          <circle cx="74" cy="36" r="5" stroke="#2b2a33" stroke-width="2.4" fill="#f4ecd8"/>
-          <g class="puffs"><circle cx="66" cy="6" r="4" fill="#fff" stroke="#2b2a33" stroke-width="1.6"/><circle cx="76" cy="3" r="3" fill="#fff" stroke="#2b2a33" stroke-width="1.6"/></g>
+        <svg class="loader-train" viewBox="0 0 40 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="2" y="13" width="36" height="1" fill="#3d2a24"/>
+          <rect x="6" y="5" width="18" height="7" fill="#c33c2c"/><rect x="6" y="5" width="18" height="1" fill="#f07a4f"/>
+          <rect x="24" y="3" width="8" height="9" fill="#2f6b4f"/><rect x="25" y="4" width="4" height="3" fill="#b4e3f0"/>
+          <rect x="9" y="1" width="3" height="4" fill="#3d2a24"/><rect x="2" y="9" width="4" height="3" fill="#3d2a24"/>
+          <rect x="8" y="11" width="4" height="3" fill="#3d2a24"/><rect x="16" y="11" width="4" height="3" fill="#3d2a24"/><rect x="26" y="11" width="4" height="3" fill="#3d2a24"/>
+          <rect x="12" y="0" width="2" height="1" fill="#fff"/><rect x="14" y="0" width="1" height="1" fill="#fff"/>
         </svg>
-        <p id="loading-msg">sharpening pencils…</p>
+        <p id="loading-msg">waking the valley…</p>
       </div>
     </div>
     <script type="module" src="./src/main.js"></script>

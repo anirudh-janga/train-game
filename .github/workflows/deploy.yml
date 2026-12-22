@@ -1,8 +1,10 @@
 name: Deploy to GitHub Pages
 
+# Only main deploys (the github-pages environment only accepts main), and a
+# newer deploy waits rather than cancelling the one already running.
 on:
   push:
-    branches: [main, master, 'claude/**']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +14,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
