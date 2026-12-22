@@ -92,9 +92,10 @@ export class Decorate {
     const o = w.objectAt(tx, ty);
     if (!o) return null;
     if (this.decor.has(i)) {
+      const free = this.decor.get(i)[2];
       w.removeAt(tx, ty);
       this.decor.delete(i);
-      const back = Math.floor((PRICE[o.kind] || 0) / 2);
+      const back = free ? 0 : Math.floor((PRICE[o.kind] || 0) / 2);
       if (back) { g.coins += back; g.ui.setCoins(g.coins); }
       return `${DECOR_NAME[o.kind] || o.kind} removed${back ? ` · ${back} coins back` : ''}`;
     }
@@ -167,7 +168,7 @@ export class Decorate {
   // ---- saving ----
   serialize() {
     return {
-      decor: [...this.decor].map(([i, [k, v]]) => [i, k, v]),
+      decor: [...this.decor].map(([i, [k, v, f]]) => (f ? [i, k, v, 1] : [i, k, v])),
       paint: [...this.paint].map(([i, [t]]) => [i, t]),
     };
   }
@@ -186,11 +187,11 @@ export class Decorate {
   // Decorations go on last, only where nothing else has since been built.
   loadDecor(o) {
     const w = this.world, g = this.game;
-    for (const [i, k, v] of o?.decor || []) {
+    for (const [i, k, v, f] of o?.decor || []) {
       if (!(i >= 0 && i < w.tiles.length) || !PRICE[k] || isWater(w.tiles[i])) continue;
       if (g.track.has(i) || g.stations.at[i]) continue;
       w.setObject(i % W, (i / W) | 0, k, v);
-      this.decor.set(i, [k, v]);
+      this.decor.set(i, f ? [k, v, 1] : [k, v]);
     }
   }
 }
