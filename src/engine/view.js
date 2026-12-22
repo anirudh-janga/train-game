@@ -92,9 +92,9 @@ export class View {
   step(dt) {
     if (this.zoomTo) {
       const { s, sx, sy } = this.zoomTo;
-      const k = 1 - Math.exp(-dt * 14);
+      const k = 1 - Math.exp(-dt * (this.zoomTo.rate || 14));
       const next = this.scale + (s - this.scale) * k;
-      this.zoomAt(sx, sy, Math.abs(next - s) < 0.02 ? s : next);
+      this.zoomAt(sx, sy, Math.abs(next - s) < (this.zoomTo.rate ? 0.004 : 0.02) ? s : next);
       if (this.scale === s) this.zoomTo = null;
     }
     if (this.glide) {
