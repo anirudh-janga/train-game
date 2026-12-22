@@ -76,3 +76,15 @@ crashes and timetables.
 | 9 | Golden spike | Drag a line from one town to another and the game builds a station at each end and sends off a train, with a newspaper headline |
 | 10 | Industries & cargo | Farms, sawmills, mines, fisheries and dairies across the land; towns show what they want in bubbles; trains carry the right cargo (loads visible in the wagons) and deliveries pay well and grow towns (new houses pop up) |
 | 11 | The Gazette & eras | A newspaper with headlines for milestones; years pass as the railway grows, and each era brings a new locomotive with a celebration |
+
+## Part three: a world that builds itself
+
+You draw lines; the land answers. Every story turns something the player
+does into something the world grows by itself.
+
+| # | Story | Contents |
+|---|-------|----------|
+| 12 | Living stations | Stations count their calls and upgrade themselves (halt → station → grand terminal) with scaffolding and a Gazette headline; new houses, shops and stalls grow into a district around each busy station; a dirt road is laid from the station into town; water towers, luggage carts and lamps appear on busy platforms; signals stand at junctions |
+| 13 | Relax mode | A film-camera button hands the camera over: it drifts between trains (preferring bridges, tunnels and stations), eases the zoom, hides the toolbar; a tap gives control back |
+| 14 | Busy industries | Served industries pile up stock you can see (log piles, coal heaps, sacks, crates, churns) and puff smoke; unserved ones stand idle. Towns that receive raw materials found a Works that makes goods, a new cargo other towns ask for |
+| 15 | Works trains & landmarks | New lines are laid in front of your eyes by a little works train with survey pegs ahead of it; long bridges become named viaducts and long tunnels named tunnels, labelled on the map with a Gazette headline |

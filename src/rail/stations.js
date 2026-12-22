@@ -149,20 +149,19 @@ export class Stations {
     }
   }
 
+  // Where a station's building stands (bottom middle, in world pixels).
+  buildingPos(s) {
+    if (s.vertical) return { bx: (s.x + s.side * 3) * TILE + 8, by: (s.y + 1) * TILE + 12 };
+    return { bx: s.x * TILE + 8, by: (s.y + (s.side > 0 ? 3 : -2)) * TILE + TILE - 1 }; // on its plot behind the platform
+  }
+
   // Buildings stand up: added to the depth-sorted list.
   collect(list, vis, season) {
     for (const s of this.list) {
       if (s.x < vis.x0 - 3 || s.x > vis.x1 + 3 || s.y < vis.y0 - 3 || s.y > vis.y1 + 4) continue;
       const spr = stationSprite(s.style, season);
-      let bx, by;
-      if (s.vertical) {
-        bx = (s.x + s.side * 3) * TILE + 8;
-        by = (s.y + 1) * TILE + 12;
-      } else {
-        bx = s.x * TILE + 8;
-        by = (s.y + (s.side > 0 ? 3 : -2)) * TILE + TILE - 1; // on its plot behind the platform
-      }
-      list.push({ y: by, draw: (ctx) => ctx.drawImage(spr.canvas, bx - spr.ax, by - spr.ay) });
+      const { bx, by } = this.buildingPos(s);
+      list.push({ y: by, draw: (ctx) => { ctx.drawImage(spr.canvas, bx - spr.ax, by - spr.ay); this.game.growth?.drawBuilding(ctx, s, bx, by, spr); } });
     }
   }
 

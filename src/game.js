@@ -24,6 +24,7 @@ import { Festivals } from './fun/festivals.js';
 import { Cargo } from './fun/cargo.js';
 import { Gazette } from './fun/gazette.js';
 import { Manager } from './rail/auto.js';
+import { Growth } from './fun/growth.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -68,6 +69,7 @@ export class Game {
     this.cargo = new Cargo(this);
     this.gazette = new Gazette(this);
     this.manager = new Manager(this);
+    this.growth = new Growth(this);
     this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
     this.trains = new Trains(this);
     this.owned = new Set(['tank', ...(this.save?.owned || [])]);
@@ -78,7 +80,7 @@ export class Game {
     this.trains.whistle = (t) => this.audio.whistle(t);
     this.requests = new Requests(this);
     this.festivals = new Festivals(this);
-    this.onArrive = (t, st) => this.cargo.onArrive(t, st);
+    this.onArrive = (t, st) => { this.cargo.onArrive(t, st); this.growth.onCall(st); };
     this.onEarn = (c, t, st, from) => { this.audio.coins(t); this.requests.onArrive(t, st, from); };
     settings.on((k) => {
       if (k === 'season') this._calT = 0;
@@ -359,7 +361,7 @@ export class Game {
   }
 
   persist() {
-    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize(), cargo: this.cargo.serialize(), gazette: this.gazette.serialize(), auto: this.manager.serialize() });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize(), cargo: this.cargo.serialize(), gazette: this.gazette.serialize(), auto: this.manager.serialize(), growth: this.growth.serialize() });
   }
 
   frame(now) {
@@ -386,6 +388,7 @@ export class Game {
     this.requests.update(dt);
     this.gazette.update(dt);
     this.manager.update(dt);
+    this.growth.update(dt);
     if (this.follow) {
       if (!this.trains.list.includes(this.follow)) this.follow = null;
       else {
