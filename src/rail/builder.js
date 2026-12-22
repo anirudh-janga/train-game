@@ -2,6 +2,7 @@ import { TILE, W, H, T, KINDS, BUILT, isWater } from '../world/world.js';
 import { trackTile, trackShadow, pier } from './trackart.js';
 import { Planner } from './planner.js';
 import { dress, undress } from './scenery.js';
+import { carSprite, DIRS } from '../art/trainart.js';
 import { C } from '../art/palette.js';
 import { Pix } from '../art/pixel.js';
 
@@ -134,6 +135,7 @@ export class Builder {
     if (!pv.ok) { this.game.ui.toast(this.why || 'Can’t build there'); return; }
     const path = pv.path;
     if (path.length < 2) return;
+    const fresh = new Set(path.filter((i) => !this.track.has(i)));
     this.track.begin();
     for (let k = 0; k < path.length; k++) {
       const i = path[k], x = i % W, y = (i / W) | 0;
@@ -146,7 +148,7 @@ export class Builder {
     this.track.lay(path);
     const rec = this.track.end();
     const added = this.game.decorate ? dress(this.game, path) : [];
-    this.anim = { path, t0: this.game.time, added };
+    this.startAnim(path, fresh, added);
     if (rec && (rec.size || this.removed.length)) {
       this.history.push({ rec, removed: this.removed, added });
       if (this.history.length > 50) this.history.shift();
@@ -157,37 +159,75 @@ export class Builder {
     this.game.onLineBuilt?.(path);
   }
 
-  // A just-built line: a sweep of sparkles and dust runs along it, and each
-  // bit of new scenery pops up with a twinkle as the sweep passes.
+  // A new line is laid before your eyes: survey pegs stake out the route,
+  // and a little works train lays the rails behind it as it goes.
+  startAnim(path, fresh, added) {
+    const dur = Math.min(6, 0.8 + path.length * 0.045);
+    (this.anims ||= []).push({ path, fresh, added, t0: this.game.time, dur, pos: new Map(path.map((i, k) => [i, k])) });
+  }
+
+  // Tiles of a line still to be laid (not drawn yet).
+  hidden(i) {
+    if (!this.anims?.length) return false;
+    const t = this.game.time;
+    for (const a of this.anims) {
+      if (!a.fresh.has(i)) continue;
+      const k = a.pos.get(i), head = ((t - a.t0) / a.dur) * a.path.length;
+      if (k > head) return true;
+    }
+    return false;
+  }
+
   drawBuild(ctx, view) {
-    const a = this.anim, el = this.game.time - a.t0, n = a.path.length;
-    const dur = Math.min(1.6, 0.4 + n * 0.02);
-    if (el > dur + 0.6 || view.scale < 1 / 4) { if (el > dur + 0.6) this.anim = null; return; }
+    const now = this.game.time;
+    this.anims = this.anims.filter((a) => now - a.t0 < a.dur + 0.6);
+    if (!this.anims.length || view.scale < 1 / 4) return;
     ctx.save();
     view.apply();
-    const head = (el / dur) * n;
-    for (let k = Math.max(0, Math.floor(head) - 6); k < Math.min(n, Math.ceil(head)); k++) {
-      const i = a.path[k], x = i % W, y = (i / W) | 0, age = head - k;
-      ctx.globalAlpha = Math.max(0, 1 - age / 6) * 0.8;
-      ctx.fillStyle = '#e8dcc0';
-      const r = 2 + age;
-      ctx.fillRect(x * TILE + 8 - r, y * TILE + 10 - r * 0.6, r * 2, r * 1.2);
-      ctx.fillStyle = '#fff8d0';
-      if (age < 1) { ctx.globalAlpha = 1; ctx.fillRect(x * TILE + 7, y * TILE + 2, 2, 2); ctx.fillRect(x * TILE + 4, y * TILE + 5, 1, 1); ctx.fillRect(x * TILE + 12, y * TILE + 4, 1, 1); }
-    }
-    const pos = new Map(a.path.map((i, k) => [i, k]));
-    for (const i of a.added) {
-      const x = i % W, y = (i / W) | 0;
-      // the scenery tile twinkles when the sweep reaches its nearest rail
-      let best = 0, bd = 1e9;
-      for (const [j, k] of pos) { const dd = Math.abs((j % W) - x) + Math.abs(((j / W) | 0) - y); if (dd < bd) { bd = dd; best = k; } if (bd <= 1) break; }
-      const age = head - best;
-      if (age < 0 || age > 4) continue;
-      ctx.globalAlpha = 1 - age / 4;
-      ctx.fillStyle = '#fff8d0';
-      const r = 1 + age * 2;
-      ctx.fillRect(x * TILE + 8 - r, y * TILE + 4, 1, 1); ctx.fillRect(x * TILE + 8 + r, y * TILE + 4, 1, 1);
-      ctx.fillRect(x * TILE + 8, y * TILE + 4 - r, 1, 1); ctx.fillRect(x * TILE + 8, y * TILE + 4 + r, 1, 1);
+    for (const a of this.anims) {
+      const n = a.path.length, head = ((now - a.t0) / a.dur) * n;
+      // survey pegs on the stretch still to come
+      for (let k = Math.max(0, Math.ceil(head)); k < n; k += 2) {
+        const i = a.path[k];
+        if (!a.fresh.has(i)) continue;
+        const x = (i % W) * TILE + 7, y = ((i / W) | 0) * TILE + 4;
+        ctx.fillStyle = C.wood1; ctx.fillRect(x, y, 2, 8);
+        ctx.fillStyle = C.r2; ctx.fillRect(x + 2, y, 3, 2);
+      }
+      // dust where the rails go down, and the works train at the head
+      if (head < n) {
+        const k = Math.max(1, Math.min(n - 1, Math.floor(head)));
+        const i = a.path[k], j = a.path[k - 1];
+        const x = (i % W) * TILE + 8, y = ((i / W) | 0) * TILE + 8;
+        const ang = Math.atan2(((i / W) | 0) - ((j / W) | 0), (i % W) - (j % W));
+        let d = Math.round((ang / (Math.PI * 2)) * DIRS);
+        d = ((d % DIRS) + DIRS) % DIRS;
+        const wagon = carSprite('wagon', 'yellow', d, 'logs'), eng = carSprite('tank', 'yellow', d, '');
+        const bx = x - Math.cos(ang) * 18, by = y - Math.sin(ang) * 18;
+        ctx.drawImage(wagon.canvas, Math.round(bx - wagon.ox), Math.round(by - wagon.oy));
+        ctx.drawImage(eng.canvas, Math.round(x - eng.ox), Math.round(y - eng.oy));
+        ctx.fillStyle = '#e8dcc0';
+        for (let q = 0; q < 4; q++) {
+          const p = (now * 2 + q / 4) % 1;
+          ctx.globalAlpha = 0.7 * (1 - p);
+          ctx.fillRect(Math.round(bx - Math.cos(ang) * (6 + p * 10) + (q - 2) * 3), Math.round(by + 4 - p * 6), 3, 3);
+        }
+        ctx.globalAlpha = 1;
+      }
+      // scenery twinkles as the train passes it
+      for (const i of a.added) {
+        const x = i % W, y = (i / W) | 0;
+        let best = 0, bd = 1e9;
+        for (const [j, k] of a.pos) { const dd = Math.abs((j % W) - x) + Math.abs(((j / W) | 0) - y); if (dd < bd) { bd = dd; best = k; } if (bd <= 1) break; }
+        const age = head - best;
+        if (age < 0 || age > 4) continue;
+        ctx.globalAlpha = 1 - age / 4;
+        ctx.fillStyle = '#fff8d0';
+        const r = 1 + age * 2;
+        ctx.fillRect(x * TILE + 8 - r, y * TILE + 4, 1, 1); ctx.fillRect(x * TILE + 8 + r, y * TILE + 4, 1, 1);
+        ctx.fillRect(x * TILE + 8, y * TILE + 4 - r, 1, 1); ctx.fillRect(x * TILE + 8, y * TILE + 4 + r, 1, 1);
+      }
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
   }
@@ -203,6 +243,7 @@ export class Builder {
       if (!this.isTunnelTile(i)) this.clearObject(x, y);
       if (k > 0 && this.isTunnelTile(i) !== this.isTunnelTile(path[k - 1])) this.cutting({ x: path[k - 1] % W, y: (path[k - 1] / W) | 0 }, { x, y });
     }
+    const fresh = new Set(path.filter((i) => !this.track.has(i)));
     this.track.lay(path);
     const rec = this.track.end();
     const added = this.game.decorate ? dress(this.game, path) : [];
@@ -213,7 +254,8 @@ export class Builder {
       h.added = (h.added || []).concat(added);
     }
     this.removed = keep;
-    this.anim = { path, t0: this.game.time, added };
+    this.startAnim(path, fresh, added);
+    this.game.landmarks?.scan();
     this.game.stations?.validate();
   }
 
@@ -232,7 +274,7 @@ export class Builder {
 
   // The ghost of the railway being planned, drawn over the world.
   drawPreview(ctx, view) {
-    if (this.anim) this.drawBuild(ctx, view);
+    if (this.anims?.length) this.drawBuild(ctx, view);
     const pv = this.preview || (this.game.tool === 'track' ? this.pending?.preview : null);
     if (!pv || view.scale < 1 / 4) return;
     const tr = this.track, path = pv.path;
@@ -293,13 +335,13 @@ export class Builder {
     const h = this.history.pop();
     if (!h) return false;
     if (h.added) undress(this.game, h.added);
+    this.anims = [];
     this.track.undo(h.rec);
     for (const o of h.removed) {
       this.world.place(o.kind, o.x, o.y, o.variant);
       this.game.cleared.delete(o.y * W + o.x);
       if (o.decor) this.game.decorate.decor.set(o.y * W + o.x, o.decor);
     }
-    this.anim = null;
     this.game.stations?.validate();
     this.game.dirty = true;
     return true;
@@ -313,8 +355,10 @@ export class Builder {
     for (let y = vis.y0; y <= vis.y1; y++) {
       for (let x = vis.x0; x <= vis.x1; x++) {
         const i = y * W + x;
-        if ((!tr.pairs[i] && !tr.stubs[i]) || tr.isTunnel(i)) continue;
+        if ((!tr.pairs[i] && !tr.stubs[i]) || tr.isTunnel(i) || this.hidden(i)) continue;
         const bridge = tr.isBridge(i);
+        const via = this.game.landmarks?.viaduct.has(i);
+        if (via) { ctx.drawImage(pier(), x * TILE, y * TILE + 6); continue; }
         ctx.drawImage(trackShadow(tr.pairs[i], tr.stubs[i], bridge), x * TILE + (bridge ? 2 : 0), y * TILE + (bridge ? 5 : 2));
         if (bridge && (x + y) % 2 === 0) ctx.drawImage(pier(), x * TILE, y * TILE + 6);
       }
@@ -323,12 +367,21 @@ export class Builder {
       for (let x = vis.x0; x <= vis.x1; x++) {
         const i = y * W + x;
         if (!tr.pairs[i] && !tr.stubs[i]) continue;
+        if (this.hidden(i)) continue;
         if (tr.isTunnel(i)) { this.drawTunnel(ctx, x, y, i); continue; }
         const bridge = tr.isBridge(i);
         ctx.drawImage(trackTile(tr.pairs[i], tr.stubs[i], bridge, season), x * TILE, y * TILE);
-        if (bridge) this.truss(ctx, x, y, tr.pairs[i]);
+        if (bridge) { if (this.game.landmarks?.viaduct.has(i)) this.parapet(ctx, x, y, tr.pairs[i]); else this.truss(ctx, x, y, tr.pairs[i]); }
       }
     }
+  }
+
+  // A stone viaduct's parapets: light dressed stone with coping.
+  parapet(ctx, x, y, pairs) {
+    const X = x * TILE, Y = y * TILE;
+    ctx.fillStyle = C.st3;
+    if (pairs === 16) { ctx.fillRect(X, Y, TILE, 2); ctx.fillRect(X, Y + 14, TILE, 2); ctx.fillStyle = C.st1; for (let k = 0; k < TILE; k += 4) { ctx.fillRect(X + k, Y + 1, 1, 1); ctx.fillRect(X + k + 2, Y + 15, 1, 1); } }
+    else if (pairs === 2) { ctx.fillRect(X, Y, 2, TILE); ctx.fillRect(X + 14, Y, 2, TILE); ctx.fillStyle = C.st1; for (let k = 0; k < TILE; k += 4) { ctx.fillRect(X + 1, Y + k, 1, 1); ctx.fillRect(X + 15, Y + k + 2, 1, 1); } }
   }
 
   // A red iron lattice along a bridge's sides, the far one rising above the deck.
