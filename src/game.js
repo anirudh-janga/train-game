@@ -15,6 +15,10 @@ import { DECOR_NAME } from './art/decor.js';
 import { trainDesigner, trainCard } from './ui/designer.js';
 import { stationCard } from './ui/stationcard.js';
 import { drawLabels } from './ui/labels.js';
+import { Life } from './world/life.js';
+import { Audio } from './audio.js';
+import { settings } from './settings.js';
+import { settingsPanel } from './ui/settingspanel.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -61,9 +65,18 @@ export class Game {
     this.owned = new Set(['tank', ...(this.save?.owned || [])]);
     this.trains.load(this.save?.trains);
     this.lostTrains = this.trains.lost;
+    this.life = new Life(this);
+    this.audio = new Audio(this);
+    this.trains.whistle = (t) => this.audio.whistle(t);
+    this.onEarn = (c, t) => this.audio.coins(t);
+    settings.on((k) => {
+      if (k === 'season') this._calT = 0;
+      if (k === 'weather') this.life._wT = 0;
+    });
     this.renderer.extra = [
       { collect: (list, vis) => this.stations.collect(list, vis, this.season) },
       { collect: (list, vis) => this.trains.collect(list, vis, this.season) },
+      { collect: (list) => this.life.collect(list) },
     ];
     this.renderer.mapLayers = [(ctx) => { this.builder.drawMap(ctx); this.stations.drawMap(ctx); this.trains.drawMap(ctx); }];
     this.world.on((ev) => {
@@ -116,7 +129,13 @@ export class Game {
     this.view.cy = best.y * TILE;
   }
 
+  openSettings() {
+    this.audio?.click();
+    this.ui.showPanel(settingsPanel(this));
+  }
+
   setTool(id) {
+    this.audio?.click();
     if (id === 'undo') {
       if (!this.builder.undo()) this.ui.toast('Nothing to undo');
       return;
@@ -281,11 +300,14 @@ export class Game {
         this.season = this.cal.season;
         this.ground.setSeason(this.season);
       }
-      this.ui.setClock(this.cal.season, this.cal.day, this.cal.hh, this.cal.mm);
+      // the clock shows the valley's hour (it may be set to always-day or night)
+      const hr = this.life ? this.life.hour() : this.cal.hh + this.cal.mm / 60;
+      this.ui.setClock(this.cal.season, this.cal.day, Math.floor(hr) % 24, hr === this.cal.hh + this.cal.mm / 60 ? this.cal.mm : Math.round((hr % 1) * 60));
       this.ui.setCoins(this.coins);
     }
     const v = this.view;
     this.trains.update(dt);
+    this.life.update(dt, v);
     if (this.follow) {
       if (!this.trains.list.includes(this.follow)) this.follow = null;
       else {
@@ -305,8 +327,10 @@ export class Game {
     v.apply();
     ctx.imageSmoothingEnabled = false;
     this.renderer.draw(v, this.time, this.season);
+    this.life.drawWorld(ctx, v);
     drawLabels(this, ctx);
     this.trains.drawOverlay(ctx, v);
+    this.life.drawScreen(ctx, v);
     requestAnimationFrame((t) => this.frame(t));
   }
 }

@@ -29,6 +29,11 @@ export class UI {
     hud.append(this.clock, this.coins);
     root.append(hud);
 
+    this.gear = el('button', 'pbtn gear-btn', icon('gear', 3));
+    this.gear.title = 'Settings';
+    this.gear.onclick = () => game.openSettings();
+    root.append(this.gear);
+
     this.toolbar = el('div', 'toolbar frame wood');
     root.append(this.toolbar);
 
