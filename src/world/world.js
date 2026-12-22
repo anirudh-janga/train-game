@@ -13,7 +13,11 @@ export const isWater = (t) => t === T.WATER || t === T.DEEP;
 
 // Natural objects, one per tile at most, stored compactly by id.
 export const KINDS = [null, 'oak', 'pine', 'maple', 'birch', 'cherry', 'apple', 'bush', 'stump', 'rock', 'boulder', 'driftwood', 'shell',
-  'cottage', 'townhouse', 'shop', 'church', 'hall', 'barn', 'stall', 'well', 'lamp', 'fence', 'haystack'];
+  'cottage', 'townhouse', 'shop', 'church', 'hall', 'barn', 'stall', 'well', 'lamp', 'fence', 'haystack',
+  // decorations from the shop
+  'flowerbed', 'tulips', 'sunflowers', 'roses', 'lavender', 'hedge', 'topiary', 'planter', 'pumpkins',
+  'bench', 'birdbath', 'scarecrow', 'signpost', 'mailbox', 'barrels', 'crates', 'churns', 'beehive', 'picnic', 'fountain', 'statue', 'bunting', 'windmill', 'gnome',
+  'signal', 'watertower', 'lugcart', 'clock'];
 // Buildings can't be built through; trees and rocks are cleared for track.
 export const BUILT = new Set(['cottage', 'townhouse', 'shop', 'church', 'hall', 'barn', 'stall', 'well']);
 const KIND_ID = Object.fromEntries(KINDS.map((k, i) => [k, i]));

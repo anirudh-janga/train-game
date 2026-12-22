@@ -172,3 +172,12 @@
 .row.end { justify-content: flex-end; margin-top: 14px; }
 .muted { opacity: 0.65; }
 .panel { width: 400px; }
+
+/* --- general store --- */
+.shop .tabs { gap: 6px; }
+.shop .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.shop .item { display: flex; flex-direction: column; align-items: center; padding: 4px 2px 6px; }
+.shop .item .pic { width: 40px; height: 40px; image-rendering: pixelated; }
+.shop .item .cap { font-size: 13px; line-height: 1.1; text-align: center; }
+.shop .item small { display: block; font-size: 12px; opacity: 0.75; }
+.coin-i { display: inline-block; vertical-align: -3px; margin-right: 2px; } .coin-i canvas, .coin-i img, .coin-i svg { width: 14px; height: 14px; image-rendering: pixelated; }

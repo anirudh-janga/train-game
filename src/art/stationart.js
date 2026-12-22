@@ -79,12 +79,71 @@ function grand(winter) {
   return { pix: p, ax: 24, ay: 45 };
 }
 
+function seaside(winter) {
+  const p = new Pix(40, 30);
+  // white weatherboard with a striped blue roof and a little bell tower
+  for (let y = 0; y < 9; y++) {
+    const ins = Math.round(3 * (1 - y / 8));
+    for (let x = 1 + ins; x < 39 - ins; x++) p.set(x, 8 + y, y === 0 ? '#7c9bc4' : (x >> 2) % 2 ? '#3d5680' : '#f4f0e6');
+  }
+  if (winter) for (let x = 2; x < 38; x++) { p.set(x, 8, C.snow3); p.set(x, 9, C.snow2); }
+  p.rect(17, 2, 6, 6, '#f4f0e6'); p.hline(16, 23, 1, '#3d5680'); p.set(19, 0, '#3d5680'); p.set(20, 0, '#3d5680');
+  p.rect(19, 4, 2, 2, C.y1); // the bell
+  p.rect(3, 17, 34, 12, '#f4f0e6');
+  for (let y = 18; y < 29; y += 2) p.hline(3, 36, y, '#dcd6ca');
+  for (const x of [6, 12, 25, 31]) { p.rect(x, 20, 4, 5, '#3d5680'); p.rect(x + 1, 21, 2, 3, '#b4d8e8'); }
+  p.rect(17, 20, 6, 9, '#3d5680'); p.rect(18, 21, 4, 8, '#5675a3');
+  p.rect(4, 26, 2, 2, C.r2); p.rect(34, 26, 2, 2, C.y2); // buckets & spades
+  p.outline(C.ink);
+  return { pix: p, ax: 20, ay: 29 };
+}
+
+function chalet(winter) {
+  const p = new Pix(42, 32);
+  // dark timber under a deep overhanging roof, with a flowery balcony
+  for (let y = 0; y < 12; y++) {
+    const half = 3 + y * 1.6;
+    for (let x = Math.round(21 - half); x <= Math.round(21 + half); x++) p.set(x, y, y === 11 ? '#3a2416' : x < 21 ? '#6e4128' : '#4a2c1f');
+  }
+  if (winter) for (let y = 0; y < 11; y++) { const half = 3 + y * 1.6; for (let x = Math.round(21 - half); x <= Math.round(21 + half); x++) if (y < 9 || (x * 3) % 4) p.set(x, y, y % 4 === 3 ? C.snow2 : C.snow3); }
+  p.rect(6, 12, 30, 19, '#93592f');
+  for (let x = 6; x < 36; x += 3) p.vline(x, 12, 30, '#7a4a2a');
+  p.hline(5, 36, 19, '#4a2c1f'); p.hline(5, 36, 20, C.wood3); // balcony rail
+  for (let x = 7; x < 35; x += 2) p.set(x, 18, winter ? C.snow3 : x % 4 === 1 ? C.r2 : C.pk2); // geraniums
+  for (const x of [9, 28]) { p.rect(x, 13, 4, 4, C.cream); p.rect(x + 1, 14, 2, 2, '#b4d8e8'); }
+  for (const x of [9, 28]) { p.rect(x, 23, 4, 5, C.cream); p.rect(x + 1, 24, 2, 3, '#b4d8e8'); }
+  p.rect(18, 22, 6, 9, '#4a2c1f'); p.rect(19, 23, 4, 8, '#6e4128');
+  clock(p, 19, 13);
+  p.outline(C.ink);
+  return { pix: p, ax: 21, ay: 31 };
+}
+
+export const STYLES = {
+  halt: { name: 'Country halt' },
+  station: { name: 'Timber station' },
+  grand: { name: 'Grand brick station' },
+  seaside: { name: 'Seaside station' },
+  chalet: { name: 'Alpine chalet' },
+};
+
+// Window boxes along the platform edge, for stations with flowers.
+export function drawFlowers(ctx, x, y, len, vertical, season) {
+  if (season === 'winter') return;
+  const cols = season === 'autumn' ? ['#ea8a3a', '#c9612a'] : ['#d24a35', '#f29bb8', '#f7d04a', '#a96cc4'];
+  for (let k = 3; k < len - 3; k += 6) {
+    const px = vertical ? x : x + k, py = vertical ? y + k : y;
+    ctx.fillStyle = '#6e4128'; ctx.fillRect(px, py, vertical ? 3 : 4, vertical ? 4 : 3);
+    ctx.fillStyle = '#3f8a3c'; ctx.fillRect(px, py, vertical ? 1 : 4, vertical ? 4 : 1);
+    ctx.fillStyle = cols[(k / 6) % cols.length | 0]; ctx.fillRect(px + (vertical ? 0 : 1), py + (vertical ? 1 : 0), 1, 1); ctx.fillRect(px + (vertical ? 0 : 3), py + (vertical ? 3 : 0), 1, 1);
+  }
+}
+
 export function stationSprite(style, season) {
   const key = style + season;
   let s = cache.get(key);
   if (!s) {
     const winter = season === 'winter';
-    s = style === 'grand' ? grand(winter) : style === 'station' ? station(winter) : halt(winter);
+    s = style === 'grand' ? grand(winter) : style === 'station' ? station(winter) : style === 'seaside' ? seaside(winter) : style === 'chalet' ? chalet(winter) : halt(winter);
     s.canvas = s.pix.canvas();
     cache.set(key, s);
   }

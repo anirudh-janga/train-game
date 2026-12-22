@@ -2,6 +2,7 @@ import { Pix, bayer, mix } from './pixel.js';
 import { C, SEASON } from './palette.js';
 import { Rng } from '../core/rng.js';
 import { BUILDINGS, BUILDING_KINDS } from './buildings.js';
+import { DECOR } from './decor.js';
 
 // Generated pixel art for the valley's natural objects, per season.
 // Each sprite has an anchor (ax, ay): the pixel that sits on the tile's base.
@@ -234,7 +235,8 @@ const MAKERS = {
   driftwood,
   shell,
   ...BUILDINGS,
+  ...DECOR,
 };
 
 // Which objects block track (everything except tiny beach finds).
-export const SMALL = new Set(['shell', 'driftwood']);
+export const SMALL = new Set(['shell', 'driftwood', 'gnome']);

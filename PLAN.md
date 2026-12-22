@@ -36,7 +36,7 @@ paint jobs, engines and station styles. Make the valley yours, forever.
 | 2 | Big world & track (1536² continent, mountains, rivers, islands, map view; track with curves, junctions, bridges, tunnels, undo) | Drag to lay self-connecting track, curves, junctions, bridges, buffer stops, eraser, undo |
 | 3 | Towns & stations | ~150 settlements with streets, markets and farms; station tool with three styles; name plates |
 | 4 | Trains | 3D-modelled pixel engines and cars in 32 headings, routing between stations, braking, platforms with passengers, steam, coins, train designer, follow camera |
-| 5 | Decorate | Shop with 40+ decorations, terrain painting, station customisation |
+| 5 | Decorate | General store with 40+ seasonal decorations, terrain painting (incl. ponds), station rename / five styles / flower boxes |
 | 6 | Life | Day & night with lamps, seasons & weather, critters, chiptune music & sound |
 | 7 | Endless fun | Town requests, unlocks, festivals |
 
