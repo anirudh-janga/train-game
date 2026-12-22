@@ -38,6 +38,9 @@ export class Game {
     this.season = this.cal.season;
     this.ground.setSeason(this.season);
     this.renderer = new WorldRenderer(this.world, this.ground);
+    // trees cleared for track stay cleared (the world itself regenerates)
+    this.cleared = new Set(this.save?.cleared || []);
+    for (const i of this.cleared) if (i >= 0 && i < W * H) this.world.objKind[i] = 0;
     this.track = new Track(this.world);
     if (this.save?.track) this.track.load(this.save.track);
     this.builder = new Builder(this);
@@ -108,6 +111,7 @@ export class Game {
   onTap(wx, wy) {
     const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
     if (this.tool === 'erase' && this.view.scale >= 1) {
+      this.builder.mode = 'erase';
       this.track.begin();
       this.track.clear(ty * W + tx);
       this.builder.removed = [];
@@ -141,7 +145,7 @@ export class Game {
   }
 
   persist() {
-    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize() });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared] });
   }
 
   frame(now) {

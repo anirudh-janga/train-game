@@ -161,7 +161,9 @@ export class World {
     for (let i = 0; i < W * H; i++) if (isWater(t[i]) && this.depth[i] > 5 && this.seaDist[i] === 0) t[i] = T.DEEP;
     // which water is open sea (lakes and rivers freeze solid in winter)
     const tmp = new Uint16Array(W * H);
-    this.bfs(tmp, (i) => isWater(t[i]) && (i % W === 0 || i < W), (i) => isWater(t[i]));
+    // only water that was sea before rivers and lakes were carved
+    const sea = (i) => isWater(t[i]) && this.seaDist[i] === 0;
+    this.bfs(tmp, (i) => sea(i) && (i % W === 0 || i < W), sea);
     for (let i = 0; i < W * H; i++) this.ocean[i] = tmp[i] < 65535 ? 1 : 0;
   }
 

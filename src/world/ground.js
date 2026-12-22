@@ -30,6 +30,7 @@ export class Ground {
     this.want = new Set();
     this.used = new Map(); // chunk -> last frame drawn
     this.frame = 0;
+    this.onScreen = 0;
     world.on((ev) => {
       if (ev.type === 'tile') this.markTile(ev.x, ev.y);
     });
@@ -62,9 +63,12 @@ export class Ground {
   work(budgetMs = 6) {
     const t0 = performance.now();
     this.frame++;
-    if (this.used.size > MAX_CACHED) {
-      const old = [...this.used].sort((a, b) => a[1] - b[1]).slice(0, this.used.size - MAX_CACHED);
-      for (const [i] of old) { this.chunks[i] = null; this.used.delete(i); }
+    // keep at least what is on screen (plus the prefetch ring); never evict
+    // a chunk drawn in the last two frames
+    if (this.used.size > Math.max(MAX_CACHED, this.onScreen * 1.6 + 40)) {
+      const old = [...this.used].filter((e) => e[1] < this.frame - 2).sort((a, b) => a[1] - b[1]);
+      const drop = old.slice(0, this.used.size - Math.max(MAX_CACHED, this.onScreen * 1.6 + 40));
+      for (const [i] of drop) { this.chunks[i] = null; this.used.delete(i); }
     }
     // resumable: paint 16 rows at a time, carrying on next frame
     while (performance.now() - t0 < budgetMs) {

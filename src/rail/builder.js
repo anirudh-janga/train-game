@@ -1,5 +1,6 @@
 import { TILE, W, H, T } from '../world/world.js';
 import { trackTile } from './trackart.js';
+import { opp } from './track.js';
 import { C } from '../art/palette.js';
 import { Pix } from '../art/pixel.js';
 
@@ -26,11 +27,12 @@ export class Builder {
     this.track.begin();
     this.removed = [];
     this.last = null;
+    this.entry = -1; // edge the stroke entered the current tile by
+    this.dir = -1;
     this.blocked = false;
     this.move(wx, wy);
   }
 
-  // Step from the last tile to this one, one tile at a time (4-connected).
   move(wx, wy) {
     const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
     if (this.mode === 'erase') {
@@ -44,44 +46,65 @@ export class Builder {
       this.last = { x: tx, y: ty };
       return;
     }
-    const steps = this.line(this.last, { x: tx, y: ty });
-    for (const p of steps) {
+    for (const p of this.line(this.last, { x: tx, y: ty })) {
       if (!this.canBuild(p.x, p.y)) { this.blocked = true; break; }
+      const d = p.y < this.last.y ? 0 : p.x > this.last.x ? 1 : p.y > this.last.y ? 2 : 3;
+      const li = this.last.y * W + this.last.x, pi = p.y * W + p.x;
       // trees and rocks make way; inside a mountain the track runs in a tunnel
-      if (!this.track.isTunnel(this.last.y * W + this.last.x)) this.clearObject(this.last.x, this.last.y);
-      if (!this.track.isTunnel(p.y * W + p.x)) this.clearObject(p.x, p.y);
-      this.track.lay([this.last.y * W + this.last.x, p.y * W + p.x]);
-      // a tunnel mouth: clear a little cutting so the portal can be seen
-      const a = this.track.isTunnel(this.last.y * W + this.last.x), b = this.track.isTunnel(p.y * W + p.x);
-      if (a !== b) {
-        const m = a ? this.last : p;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.clearObject(m.x + dx, m.y + dy);
-        const o = a ? p : this.last;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.clearObject(o.x + dx, o.y + dy);
-      }
+      if (!this.track.isTunnel(li)) this.clearObject(this.last.x, this.last.y);
+      if (!this.track.isTunnel(pi)) this.clearObject(p.x, p.y);
+      // the tile we leave joins only this stroke's way in and way out, so
+      // crossing an existing line makes a crossing, not a tangle of turns
+      if (this.entry >= 0) this.track.join(li, this.entry, d);
+      else this.track.attach(li, d);
+      this.track.sync(li);
+      this.track.changed(li);
+      if (this.track.isTunnel(li) !== this.track.isTunnel(pi)) this.cutting(this.last, p);
+      this.entry = opp(d);
       this.last = p;
     }
   }
 
-  clearObject(x, y) {
-    const o = this.world.removeAt(x, y);
-    if (o) this.removed.push(o);
+  // A tunnel mouth: clear a little cutting so the portal can be seen.
+  cutting(a, b) {
+    for (const m of [a, b]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.clearObject(m.x + dx, m.y + dy);
   }
 
-  // Tiles from a (exclusive) to b (inclusive), moving along the longer axis first
-  // so long strokes make long straights with one bend.
+  clearObject(x, y) {
+    const o = this.world.removeAt(x, y);
+    if (o) { this.removed.push(o); this.game.cleared.add(y * W + x); }
+  }
+
+  // Tiles from a (exclusive) to b (inclusive). The stroke keeps its heading
+  // until it drifts 3 tiles off line, so loose finger strokes make long
+  // straights with a few bends instead of a zigzag.
   line(a, b) {
     const out = [];
     let x = a.x, y = a.y;
     while (x !== b.x || y !== b.y) {
       const dx = b.x - x, dy = b.y - y;
-      if (Math.abs(dx) >= Math.abs(dy)) x += Math.sign(dx); else y += Math.sign(dy);
+      let horiz;
+      if (this.dir === 1 || this.dir === 3) horiz = dx !== 0 && Math.sign(dx) === (this.dir === 1 ? 1 : -1) && Math.abs(dy) < 3;
+      else if (this.dir === 0 || this.dir === 2) horiz = !(dy !== 0 && Math.sign(dy) === (this.dir === 2 ? 1 : -1) && Math.abs(dx) < 3);
+      else horiz = Math.abs(dx) >= Math.abs(dy);
+      if (horiz && dx === 0) horiz = false;
+      if (!horiz && dy === 0) horiz = true;
+      if (horiz) { x += Math.sign(dx); this.dir = dx > 0 ? 1 : 3; } else { y += Math.sign(dy); this.dir = dy > 0 ? 2 : 0; }
       out.push({ x, y });
     }
     return out;
   }
 
   finish() {
+    // the stroke's last tile gets its way in
+    if (this.mode === 'track' && this.last && this.entry >= 0) {
+      const li = this.last.y * W + this.last.x;
+      this.track.attach(li, this.entry);
+      this.track.sync(li);
+      this.track.changed(li);
+    }
+    this.entry = -1;
+    this.dir = -1;
     const rec = this.track.end();
     if (rec && (rec.size || this.removed.length)) {
       this.history.push({ rec, removed: this.removed });
@@ -89,6 +112,7 @@ export class Builder {
       this.game.dirty = true;
     }
     if (this.blocked) this.game.ui.toast('Too deep to bridge here: the sea floor drops away. Try a narrower strait');
+    this.blocked = false;
     this.last = null;
   }
 
@@ -96,7 +120,7 @@ export class Builder {
     const h = this.history.pop();
     if (!h) return false;
     this.track.undo(h.rec);
-    for (const o of h.removed) this.world.place(o.kind, o.x, o.y, o.variant);
+    for (const o of h.removed) { this.world.place(o.kind, o.x, o.y, o.variant); this.game.cleared.delete(o.y * W + o.x); }
     this.game.dirty = true;
     return true;
   }

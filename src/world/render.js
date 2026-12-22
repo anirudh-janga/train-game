@@ -33,6 +33,7 @@ export class WorldRenderer {
         ctx.fillRect(cx * CPX, cy * CPX, CPX, CPX);
       }
     }
+    this.ground.onScreen = (c1x - c0x + 1) * (c1y - c0y + 1);
     this.ground.prefetch(c0x, c0y, c1x, c1y);
     this.drawWater(ctx, vis, t, season, view.scale);
     for (const fn of this.underlays || []) fn(ctx, vis, t);
