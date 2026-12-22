@@ -181,3 +181,8 @@
 .shop .item .cap { font-size: 13px; line-height: 1.1; text-align: center; }
 .shop .item small { display: block; font-size: 12px; opacity: 0.75; }
 .coin-i { display: inline-block; vertical-align: -3px; margin-right: 2px; } .coin-i canvas, .coin-i img, .coin-i svg { width: 14px; height: 14px; image-rendering: pixelated; }
+
+/* --- settings --- */
+.gear-btn { position: absolute; top: calc(12px + var(--safe-t)); left: calc(50% - 32px); width: 64px; height: 64px; padding: 6px; display: flex; align-items: center; justify-content: center; }
+.gear-btn .px-icon { width: 40px; height: 40px; }
+.volume { width: 100%; accent-color: #93592f; }

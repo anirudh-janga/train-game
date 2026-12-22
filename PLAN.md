@@ -37,7 +37,7 @@ paint jobs, engines and station styles. Make the valley yours, forever.
 | 3 | Towns & stations | ~150 settlements with streets, markets and farms; station tool with three styles; name plates |
 | 4 | Trains | 3D-modelled pixel engines and cars in 32 headings, routing between stations, braking, platforms with passengers, steam, coins, train designer, follow camera |
 | 5 | Decorate | General store with 40+ seasonal decorations, terrain painting (incl. ponds), station rename / five styles / flower boxes |
-| 6 | Life | Day & night with lamps, seasons & weather, critters, chiptune music & sound |
+| 6 | Life | Real-clock day & night with lamps, lit windows and headlamps; weather (clouds, rain, snow, petals, leaves); birds, butterflies, ducks, fireflies; generated chiptune & ambience & train sounds; settings |
 | 7 | Endless fun | Town requests, unlocks, festivals |
 
 Each pull request is reviewed and its blocking issues fixed before merging into

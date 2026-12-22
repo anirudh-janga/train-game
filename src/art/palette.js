@@ -1,3 +1,4 @@
+import { settings } from '../settings.js';
 // The valley's palette: warm, saturated and a little dusty, like a farm game.
 export const C = {
   ink: '#2a1d1b',
@@ -75,6 +76,8 @@ export function isSouthern() {
 export function realSeason(date = new Date()) {
   const q = new URLSearchParams(location.search).get('season');
   if (SEASON_NAMES.includes(q)) return q;
+  const pick = settings.get('season');
+  if (SEASON_NAMES.includes(pick)) return pick;
   let m = date.getMonth();
   if (isSouthern()) m = (m + 6) % 12;
   if (m >= 2 && m <= 4) return 'spring';
