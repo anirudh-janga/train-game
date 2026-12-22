@@ -26,6 +26,7 @@ export function stationCard(game, s) {
     root.append(el('h3', '', `Building · ${COIN}${RESTYLE} to rebuild`));
     const row = el('div', 'row');
     for (const [k, st] of Object.entries(STYLES)) {
+      if (st.lock && !game.requests.unlocked(st.lock)) continue;
       const b = el('button', 'pbtn card' + (s.style === k ? ' on' : ''));
       const spr = stationSprite(k, game.season);
       const c = document.createElement('canvas');

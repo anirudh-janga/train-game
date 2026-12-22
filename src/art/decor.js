@@ -356,7 +356,21 @@ function clock(s, season) {
   return done(p, 6, 25);
 }
 
+function lantern(s, season) {
+  const p = new Pix(20, 22);
+  p.vline(1, 3, 21, C.wood1); p.vline(18, 3, 21, C.wood1);
+  const cols = [C.r2, C.o2, C.y2, C.r2, C.pk2];
+  for (let x = 2; x < 18; x++) p.set(x, 4 + Math.round(Math.sin(((x - 1) / 17) * Math.PI) * 3), C.ink2);
+  for (let k = 0; k < 5; k++) {
+    const x = 3 + k * 3, y = 6 + Math.round(Math.sin(((x - 1) / 17) * Math.PI) * 3);
+    p.rect(x, y, 3, 4, cols[k]); p.hline(x, x + 2, y, C.ink2); p.set(x + 1, y + 2, C.y3);
+  }
+  if (winter(season)) { p.set(1, 2, C.snow3); p.set(18, 2, C.snow3); }
+  return done(p, 10, 21, false);
+}
+
 export const DECOR = {
+  lantern,
   flowerbed, tulips, sunflowers, roses, lavender, hedge, topiary, planter, pumpkins,
   bench, birdbath, scarecrow, signpost, mailbox, barrels, crates, churns, beehive, picnic, fountain, statue, bunting, windmill, gnome,
   signal, watertower, lugcart, clock,
@@ -375,7 +389,7 @@ export const SHOP = [
   { shelf: 'Garden', items: [
     ['bench', 'Bench', 12], ['birdbath', 'Bird bath', 14], ['fountain', 'Fountain', 60], ['statue', 'Driver statue', 50],
     ['gnome', 'Garden gnome', 5], ['beehive', 'Beehive', 16], ['picnic', 'Picnic table', 18], ['bunting', 'Bunting', 10],
-    ['lamp', 'Lamp post', 12], ['rock', 'Rock', 3], ['boulder', 'Boulder', 6],
+    ['lamp', 'Lamp post', 12], ['lantern', 'Festival lanterns', 20], ['rock', 'Rock', 3], ['boulder', 'Boulder', 6],
   ] },
   { shelf: 'Farm', items: [
     ['scarecrow', 'Scarecrow', 14], ['haystack', 'Haystack', 10], ['fence', 'Fence', 3], ['barrels', 'Barrels', 8],

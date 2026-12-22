@@ -465,7 +465,7 @@ export class Trains {
     this.game.ui.setCoins(this.game.coins);
     const pos = segPos(t.trail[t.trail.length - 1], t.s, this.tmp);
     this.pops.push({ x: pos.x, y: pos.y - 18, text: `+${coins}`, t: 0 });
-    this.game.onEarn?.(coins, t, st);
+    this.game.onEarn?.(coins, t, st, from);
   }
 
   puff(t, idle = false) {

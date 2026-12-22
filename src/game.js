@@ -19,6 +19,8 @@ import { Life } from './world/life.js';
 import { Audio } from './audio.js';
 import { settings } from './settings.js';
 import { settingsPanel } from './ui/settingspanel.js';
+import { Requests } from './fun/requests.js';
+import { Festivals } from './fun/festivals.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -68,7 +70,9 @@ export class Game {
     this.life = new Life(this);
     this.audio = new Audio(this);
     this.trains.whistle = (t) => this.audio.whistle(t);
-    this.onEarn = (c, t) => this.audio.coins(t);
+    this.requests = new Requests(this);
+    this.festivals = new Festivals(this);
+    this.onEarn = (c, t, st, from) => { this.audio.coins(t); this.requests.onArrive(t, st, from); };
     settings.on((k) => {
       if (k === 'season') this._calT = 0;
       if (k === 'weather') this.life._wT = 0;
@@ -77,6 +81,7 @@ export class Game {
       { collect: (list, vis) => this.stations.collect(list, vis, this.season) },
       { collect: (list, vis) => this.trains.collect(list, vis, this.season) },
       { collect: (list) => this.life.collect(list) },
+      { collect: (list, vis) => this.festivals.collect(list, vis, this.season) },
     ];
     this.renderer.mapLayers = [(ctx) => { this.builder.drawMap(ctx); this.stations.drawMap(ctx); this.trains.drawMap(ctx); }];
     this.world.on((ev) => {
@@ -98,7 +103,12 @@ export class Game {
       { id: 'undo', icon: 'undo', label: 'Undo', action: true },
     ]);
     this.setTool('hand');
-    if (this.lostTrains?.length) setTimeout(() => this.ui.toast(`${this.lostTrains.join(', ')} couldn’t find room on the line and went back to the shed`, 4000), 1500);
+    const fest = this.festivals.cur;
+    if (fest) {
+      this.ui.title.querySelector('small').textContent = `a pixel valley · ${fest.name}`;
+      setTimeout(() => this.ui.toast(`${fest.name}! ${fest.blurb}`, 4500), 2500);
+    }
+        if (this.lostTrains?.length) setTimeout(() => this.ui.toast(`${this.lostTrains.join(', ')} couldn’t find room on the line and went back to the shed`, 4000), 1500);
 
     this.input = new Input(this.canvas, this.view, {
       wantsDrag: () => (this.tool === 'track' || this.tool === 'erase' || (this.tool === 'decor' && !!this.decorate.item)) && this.view.scale >= 1,
@@ -127,6 +137,11 @@ export class Game {
     }
     this.view.cx = best.x * TILE;
     this.view.cy = best.y * TILE;
+  }
+
+  openBoard() {
+    this.audio?.click();
+    this.ui.showPanel(this.requests.board());
   }
 
   openSettings() {
@@ -175,7 +190,7 @@ export class Game {
       if (!this.world.inside(tx, ty) || !this.track.pairs[i]) { this.ui.toast('Tap on a railway line to put a train on it'); return; }
       const last = this.lastSpec || { engine: 'tank', paint: 'green', cars: ['coach', 'coach', 'guard'] };
       this.ui.showPanel(trainDesigner({
-        spec: { ...last, name: '' }, title: 'New train', cargo: this.trains.cargoFor(i), owned: this.owned,
+        spec: { ...last, name: '' }, title: 'New train', cargo: this.trains.cargoFor(i), owned: this.owned, unlocked: (id) => this.requests.unlocked(id),
         coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
         onCancel: () => this.ui.showPanel(null),
         onDone: (spec, cost) => {
@@ -262,7 +277,7 @@ export class Game {
   editTrain(t) {
     this.ui.showPanel(trainDesigner({
       spec: { name: t.name, engine: t.engine, paint: t.paint, cars: t.carTypes }, title: 'Repaint & cars', editing: true,
-      cargo: t.cargo, owned: this.owned, coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
+      cargo: t.cargo, owned: this.owned, unlocked: (id) => this.requests.unlocked(id), coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
       onCancel: () => this.ui.showPanel(trainCard(this, t)),
       onDone: (spec, cost) => {
         if (cost > this.coins) { this.ui.toast('Not enough coins for that engine yet'); return; }
@@ -285,7 +300,7 @@ export class Game {
   }
 
   persist() {
-    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize() });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize() });
   }
 
   frame(now) {
@@ -296,6 +311,7 @@ export class Game {
     if ((this._calT = (this._calT || 0) - dt) <= 0) {
       this._calT = 10;
       this.cal = calendar();
+      this.festivals?.check();
       if (this.cal.season !== this.season) {
         this.season = this.cal.season;
         this.ground.setSeason(this.season);
@@ -308,6 +324,7 @@ export class Game {
     const v = this.view;
     this.trains.update(dt);
     this.life.update(dt, v);
+    this.requests.update(dt);
     if (this.follow) {
       if (!this.trains.list.includes(this.follow)) this.follow = null;
       else {

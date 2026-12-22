@@ -141,6 +141,7 @@ export class Decorate {
       const grid = el('div', 'grid');
       const items = this.shelf < SHOP.length ? SHOP[this.shelf].items.map(([k, n, c]) => ({ kind: k, name: n, price: c })) : PAINT.map(([k, n, c]) => ({ paint: k, name: n, price: c }));
       for (const it of items) {
+        if (it.kind && !g.requests.unlocked(it.kind)) continue;
         const on = this.item && (this.item.kind ? this.item.kind === it.kind : this.item.paint === it.paint);
         const b = el('button', 'pbtn item' + (on ? ' on' : '') + (it.price > g.coins ? ' locked' : ''));
         b.append(it.kind ? spriteIcon(it.kind, g.season) : paintIcon(it.paint), el('div', 'cap', `${it.name}<small>${COIN}${it.price}${it.paint ? ' a tile' : ''}</small>`));

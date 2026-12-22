@@ -183,6 +183,13 @@
 .coin-i { display: inline-block; vertical-align: -3px; margin-right: 2px; } .coin-i canvas, .coin-i img, .coin-i svg { width: 14px; height: 14px; image-rendering: pixelated; }
 
 /* --- settings --- */
-.gear-btn { position: absolute; top: calc(12px + var(--safe-t)); left: calc(50% - 32px); width: 64px; height: 64px; padding: 6px; display: flex; align-items: center; justify-content: center; }
+.gear-btn { position: relative; width: 64px; height: 64px; padding: 6px; display: flex; align-items: center; justify-content: center; }
 .gear-btn .px-icon { width: 40px; height: 40px; }
 .volume { width: 100%; accent-color: #93592f; }
+
+.gear-btn .badge { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; border-radius: 11px; background: #d24a35; color: #fff; font-size: 14px; line-height: 22px; display: none; }
+.gear-btn .badge.on { display: block; }
+.board .req { background: #fff4d6; border: var(--px) solid var(--wood1); padding: 8px 10px; margin: 8px 0; }
+.board .req p { margin: 0 0 4px; }
+.board .reward { font-size: 20px; margin-right: auto; }
+.board .unlocks p { font-size: 15px; margin: 2px 0; }

@@ -118,12 +118,28 @@ function chalet(winter) {
   return { pix: p, ax: 21, ay: 31 };
 }
 
+function sakura(winter) {
+  const p = station(winter).pix;
+  // the timber station under a canopy of cherry blossom
+  const pink = winter ? [C.snow2, C.snow3, C.snow1] : ['#d9668f', '#f29bb8', '#ffd0de'];
+  for (const [cx, cy, r] of [[5, 10, 6], [38, 10, 6], [10, 5, 5], [33, 5, 5]]) {
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      const d = Math.hypot(x - cx, (y - cy) * 1.2);
+      if (d > r || x < 0 || x >= p.w || y < 0) continue;
+      p.set(x, y, d > r - 1 ? pink[0] : (x + y) % 3 ? pink[1] : pink[2]);
+    }
+  }
+  p.outline(C.ink);
+  return { pix: p, ax: 22, ay: 29 };
+}
+
 export const STYLES = {
   halt: { name: 'Country halt' },
   station: { name: 'Timber station' },
   grand: { name: 'Grand brick station' },
   seaside: { name: 'Seaside station' },
   chalet: { name: 'Alpine chalet' },
+  sakura: { name: 'Cherry blossom', lock: 'sakura' },
 };
 
 // Window boxes along the platform edge, for stations with flowers.
@@ -143,7 +159,7 @@ export function stationSprite(style, season) {
   let s = cache.get(key);
   if (!s) {
     const winter = season === 'winter';
-    s = style === 'grand' ? grand(winter) : style === 'station' ? station(winter) : style === 'seaside' ? seaside(winter) : style === 'chalet' ? chalet(winter) : halt(winter);
+    s = style === 'grand' ? grand(winter) : style === 'station' ? station(winter) : style === 'seaside' ? seaside(winter) : style === 'chalet' ? chalet(winter) : style === 'sakura' ? sakura(winter) : halt(winter);
     s.canvas = s.pix.canvas();
     cache.set(key, s);
   }

@@ -38,7 +38,7 @@ paint jobs, engines and station styles. Make the valley yours, forever.
 | 4 | Trains | 3D-modelled pixel engines and cars in 32 headings, routing between stations, braking, platforms with passengers, steam, coins, train designer, follow camera |
 | 5 | Decorate | General store with 40+ seasonal decorations, terrain painting (incl. ponds), station rename / five styles / flower boxes |
 | 6 | Life | Real-clock day & night with lamps, lit windows and headlamps; weather (clouds, rain, snow, petals, leaves); birds, butterflies, ducks, fireflies; generated chiptune & ambience & train sounds; settings |
-| 7 | Endless fun | Town requests, unlocks, festivals |
+| 7 | Endless fun | Town request board (9 kinds) with rewards, five unlocks, four real-calendar festivals |
 
 Each pull request is reviewed and its blocking issues fixed before merging into
 `main`.
