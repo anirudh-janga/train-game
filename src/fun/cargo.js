@@ -15,8 +15,10 @@ export const CARGO = {
   grain: { name: 'Grain', vis: 'hay', made: 'Granary' },
   fish: { name: 'Fish', vis: 'fish', made: 'Fishery' },
   milk: { name: 'Milk', vis: 'milk', made: 'Dairy' },
+  goods: { name: 'Goods', vis: 'crates', made: 'Works' },
 };
-const TYPES = Object.keys(CARGO);
+const TYPES = Object.keys(CARGO).filter((k) => k !== 'goods');
+const RAW = new Set(['timber', 'coal', 'grain']);
 
 // ---- little pixel icons for each cargo (12 x 12) ----
 const icons = {};
@@ -36,6 +38,8 @@ export function cargoIcon(type) {
   } else if (type === 'fish') {
     for (let x = 1; x <= 8; x++) { const h = Math.round(Math.sin(((x - 1) / 7) * Math.PI) * 3); for (let y = 6 - h; y <= 6 + h; y++) p.set(x, y, y < 6 ? '#bcd3e6' : '#7fa3c4'); }
     p.set(3, 5, C.ink); p.rect(9, 4, 2, 5, '#7fa3c4'); p.set(10, 3, '#7fa3c4'); p.set(10, 9, '#7fa3c4');
+  } else if (type === 'goods') {
+    for (const [x, y] of [[1, 5], [6, 5], [3, 1]]) { p.rect(x, y, 5, 5, C.wood3); p.hline(x, x + 4, y, C.wood4); p.set(x + 2, y + 2, C.wood1); p.vline(x + 4, y, y + 4, C.wood2); }
   } else if (type === 'milk') {
     p.rect(3, 3, 6, 8, '#f4f1ea'); p.rect(4, 1, 4, 2, '#d8d4cc'); p.vline(8, 3, 10, '#c9c4bb'); p.hline(3, 8, 6, '#9fb9d3');
   }
@@ -92,6 +96,15 @@ function industrySprite(type, winter) {
     for (let y = 14; y < 28; y++) for (let x = 29; x < 38; x++) if ((x + y) % 3 === 0 || (x - y) % 3 === 0) p.set(x, y, '#8a7a5c');
     p.vline(28, 12, 29, C.wood1); p.vline(38, 12, 29, C.wood1);
     for (const x of [1, 30]) { p.rect(x, 28, 4, 4, C.wood2); p.hline(x, x + 3, 29, C.st1); }
+  } else if (type === 'goods') {
+    // a brick works with a sawtooth roof and a tall chimney
+    p.rect(2, 14, 30, 17, C.r1);
+    for (let y = 15; y < 31; y += 3) for (let x = 2 + (y % 2) * 2; x < 32; x += 4) p.set(x, y, C.r0);
+    for (let k = 0; k < 3; k++) for (let j = 0; j < 6; j++) { p.hline(2 + k * 10, 2 + k * 10 + j, 13 - j, C.st1); p.vline(2 + k * 10 + 6, 8, 13, '#a6d4f2'); }
+    if (winter) for (let k = 0; k < 3; k++) p.hline(2 + k * 10, 6 + k * 10, 10, C.snow3);
+    for (const x of [6, 16, 26]) p.rect(x, 20, 4, 5, '#f7d77a');
+    p.rect(13, 25, 6, 6, C.wood0);
+    p.rect(33, 2, 5, 29, C.r0); p.hline(32, 38, 2, C.ink2); p.vline(33, 2, 30, C.r1);
   } else if (type === 'milk') {
     // a cream dairy with a blue roof, churns and a spotted cow
     p.rect(4, 13, 22, 17, '#efe6cf'); p.vline(4, 13, 29, '#d3c8ad');
@@ -119,7 +132,10 @@ export class Cargo {
     this.firsts = new Set(o.firsts || []);
     this.at = new Int16Array(W * H); // industry tiles: index + 1
     this.list = [];
+    this.raw = new Map(o.raw || []);
+    this.works = o.works || [];
     this.found();
+    for (const [tid, x, y] of this.works) { const town = game.world.towns[tid]; if (town) this.addIndustry('goods', x, y, town); }
     for (const [i, k, v] of this.grown) {
       const x = i % W, y = (i / W) | 0;
       if (!game.world.objKind[i] && !game.track.has(i)) game.world.place(k, x, y, v);
@@ -159,23 +175,51 @@ export class Cargo {
         if (!fits(x, y)) continue;
         const type = kindOf(x, y);
         if (!type || this.list.some((q) => q.type === type && Math.hypot(q.x - x, q.y - y) < 40)) continue;
-        const id = this.list.length;
-        this.list.push({ id, type, x, y, town: town.id, name: `${town.name} ${CARGO[type].made}` });
-        for (let dy = 0; dy < 2; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const i = (y + dy) * W + x + dx;
-          this.at[i] = id + 1;
-          if (w.objKind[i]) w.removeAt(x + dx, y + dy);
-        }
+        this.addIndustry(type, x, y, town);
         made++;
       }
     }
   }
 
+  addIndustry(type, x, y, town) {
+    const w = this.game.world, id = this.list.length;
+    const q = { id, type, x, y, town: town.id, name: `${town.name} ${CARGO[type].made}`, stock: 1 };
+    this.list.push(q);
+    for (let dy = 0; dy < 2; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const i = (y + dy) * W + x + dx;
+      this.at[i] = id + 1;
+      if (w.objKind[i]) w.removeAt(x + dx, y + dy);
+    }
+    return q;
+  }
+
+  // A town fed with raw materials founds a Works that makes goods.
+  foundWorks(town) {
+    if (this.list.some((q) => q.type === 'goods' && q.town === town.id)) return null;
+    const w = this.game.world, tr = this.game.track, g = this.game;
+    for (let k = 0; k < 80; k++) {
+      const a = hash2(town.id, k, 501) * Math.PI * 2, r = town.R + 3 + hash2(town.id, k, 502) * 8;
+      const x = Math.round(town.x + Math.cos(a) * r), y = Math.round(town.y + Math.sin(a) * r);
+      let ok = true;
+      for (let dy = 0; dy < 2 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) {
+        const xx = x + dx, yy = y + dy, i = yy * W + xx, t = w.tiles[i], kk = KINDS[w.objKind[i]];
+        if (!w.inside(xx, yy) || isWater(t) || t === T.STONE || t === T.DIRT || tr.has(i) || this.at[i] || g.stations.at[i] || g.stations.onRails(i) || (kk && BUILT.has(kk))) ok = false;
+      }
+      if (!ok) continue;
+      const q = this.addIndustry('goods', x, y, town);
+      this.works.push([town.id, x, y]);
+      g.ui.headline(`${town.name} opens a Works`, 'Fed by the railway, the new factory turns timber, coal and grain into goods that every town wants. Lay a line to it.');
+      return q;
+    }
+    return null;
+  }
+
   // What a town would like next: something not made right on its doorstep.
   pickWant(town, n) {
     const local = new Set(this.list.filter((q) => Math.hypot(q.x - town.x, q.y - town.y) < town.R + 24).map((q) => q.type));
-    const opts = TYPES.filter((t) => !local.has(t));
-    const pool = opts.length ? opts : TYPES;
+    const all = this.list.some((q) => q.type === 'goods') ? [...TYPES, 'goods', 'goods'] : TYPES;
+    const opts = all.filter((t) => !local.has(t));
+    const pool = opts.length ? opts : all;
     return pool[Math.floor(hash2(town.id, n, 77) * pool.length)];
   }
 
@@ -183,6 +227,17 @@ export class Cargo {
     let best = null, bd = 9;
     for (const q of this.list) { const d = Math.hypot(q.x - st.x, q.y + 1 - st.y); if (d < bd) { bd = d; best = q; } }
     return best;
+  }
+
+  // Served industries (with a station by them) build up stock and smoke.
+  update(dt) {
+    if ((this.tick = (this.tick || 0) - dt) > 0) return;
+    this.tick = 10;
+    const st = this.game.stations.list;
+    for (const q of this.list) {
+      q.live = st.some((s) => Math.hypot(q.x - s.x, q.y + 1 - s.y) < 9);
+      if (q.live) q.stock = Math.min(3, (q.stock || 0) + 1);
+    }
   }
 
   // A train has stopped at station st.
@@ -193,6 +248,8 @@ export class Cargo {
     if (!t.load) {
       const q = this.industryFor(st);
       if (q) {
+        q.stock = Math.max(0, (q.stock || 0) - 1);
+        q.served = this.game.time;
         t.load = q.type;
         t.loadFrom = st.id;
         t.cargo = CARGO[q.type].vis;
@@ -210,6 +267,11 @@ export class Cargo {
     t.earned += reward;
     g.ui.setCoins(g.coins);
     this.pop(t, `${CARGO[type].name} ${wanted ? 'delivered!' : 'sold'} +${reward}`);
+    if (RAW.has(type) && town.kind !== 'hamlet') {
+      const n = (this.raw.get(town.id) || 0) + 1;
+      this.raw.set(town.id, n);
+      if (n >= 3) this.foundWorks(town);
+    }
     t.load = null;
     t.cargo = 'empty';
     this.done++;
@@ -264,6 +326,20 @@ export class Cargo {
       const s = industrySprite(q.type, winter), bx = q.x * TILE + 8, by = (q.y + 2) * TILE;
       list.push({ y: by, draw: (ctx) => {
         ctx.drawImage(s.canvas, bx - s.ax, by - s.ay);
+        // stock piled up beside it, waiting for the train
+        for (let k = 0; k < (q.stock || 0); k++) ctx.drawImage(cargoIcon(q.type), bx + 12 + (k % 2) * 9, by - 12 - Math.floor(k / 2) * 8 - (k % 2) * 3);
+        // working industries smoke and steam; idle ones stand quiet
+        if (q.live) {
+          ctx.fillStyle = q.type === 'coal' || q.type === 'goods' ? '#8a8794' : '#e8e4ec';
+          const cx = bx + (q.type === 'goods' ? 15 : q.type === 'coal' ? 13 : 0), cy = by - (q.type === 'goods' ? 34 : 30);
+          for (let k = 0; k < 4; k++) {
+            const p = (time * 0.35 + k / 4) % 1;
+            ctx.globalAlpha = 0.75 * (1 - p);
+            const r = 2 + p * 5;
+            ctx.fillRect(Math.round(cx + Math.sin(time + k) * 2 + p * 10 - r / 2), Math.round(cy - p * 26 - r / 2), Math.round(r), Math.round(r));
+          }
+          ctx.globalAlpha = 1;
+        }
         // a little sign with what it makes
         ctx.fillStyle = C.ink; ctx.fillRect(bx - 21, by - 12, 16, 15);
         ctx.fillStyle = '#f6ecd2'; ctx.fillRect(bx - 20, by - 11, 14, 13);
@@ -303,6 +379,6 @@ export class Cargo {
   }
 
   serialize() {
-    return { wants: [...this.wants], grown: this.grown, done: this.done, firsts: [...this.firsts] };
+    return { raw: [...this.raw], works: this.works, wants: [...this.wants], grown: this.grown, done: this.done, firsts: [...this.firsts] };
   }
 }
