@@ -161,7 +161,17 @@ export class Ground {
         let col;
         switch (type) {
           case T.SAND: col = winter ? two(C.snow1, C.snow2) : two(C.sa1, C.sa2); break;
-          case T.DIRT: col = two(C.d2, C.d3); break;
+          case T.DIRT: {
+            // packed earth roads with cart ruts; trodden snow in winter
+            // ruts run along the road, not across it
+            const lx = px % TILE, ly = py % TILE, tx = (px / TILE) | 0, ty = (py / TILE) | 0;
+            const ew = world.get(tx - 1, ty) === T.DIRT || world.get(tx + 1, ty) === T.DIRT;
+            const ns = world.get(tx, ty - 1) === T.DIRT || world.get(tx, ty + 1) === T.DIRT;
+            const rut = ew !== ns && (ew ? ly === 5 || ly === 10 : lx === 5 || lx === 10) && hash2(px >> 1, py >> 1, 3) > 0.2;
+            col = winter ? (rut ? C.snow0 : two(C.snow0, C.snow1)) : rut ? C.d1 : two(C.d2, C.d3);
+            if (!winter && hash2(px, py, 5) < 0.02) col = C.st3; // pebbles
+            break;
+          }
           case T.STONE: {
             // mountain rock lit from the north-west, with crags and terraced
             // cliff bands; snow above the snowline
@@ -179,7 +189,15 @@ export class Ground {
             break;
           }
           case T.FOREST: col = two(f[1], f[2]); break;
-          case T.FIELD: col = (py >> 2) & 1 ? C.d1 : C.d2; break;
+          case T.FIELD: {
+            // furrowed fields that follow the farming year
+            const row = (py >> 2) & 1, ly = py & 3;
+            if (winter) col = row && ly === 0 ? C.snow0 : C.snow2;
+            else if (this.season === 'spring') col = row ? (ly === 1 && (px & 1) ? '#7fbf4a' : C.d1) : C.d2;
+            else if (this.season === 'summer') col = row ? (ly === 0 ? C.y1 : C.y2) : (px % 3 === 0 ? C.y3 : C.y1);
+            else col = row ? (ly === 1 && px % 5 === 0 ? C.o2 : C.d2) : C.y0; // stubble and the odd pumpkin
+            break;
+          }
           default: col = two(g[2], g[3]);
         }
         if (type !== T.STONE) {

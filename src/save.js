@@ -1,5 +1,5 @@
 // One continent, one save in localStorage.
-const KEY = 'inkwell-pixel-v2';
+const KEY = 'inkwell-pixel-v3'; // v3: towns added to the world
 
 export function load() {
   try {

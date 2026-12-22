@@ -1,5 +1,6 @@
 import { W, H, T } from './world.js';
 import { SEASON, C } from '../art/palette.js';
+import { KINDS, BUILT } from './world.js';
 
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
@@ -21,6 +22,9 @@ export function buildOverview(world, season) {
   };
   const snowline = { winter: 0.56, spring: 0.76, autumn: 0.8, summer: 0.86 }[season];
   const snow = hex(C.snow3);
+  const roofRed = hex('#b0452f'), roofSnow = hex('#d8d0d4');
+  col[T.DIRT] = hex(winter ? C.snow0 : '#a77d52');
+  col[T.FIELD] = hex(winter ? C.snow1 : season === 'summer' ? C.y1 : season === 'spring' ? '#8a6a3c' : C.y0);
   const tree = winter ? hex('#71889c') : hex(s.forest[0]);
   const ice = hex('#a6d0e8');
   const shallow = hex(C.w1);
@@ -38,7 +42,10 @@ export function buildOverview(world, season) {
       if (ty === T.DEEP && world.depth[i] < 9) rgb = shallow;
       if (winter && ty === T.DEEP && !world.ocean[i]) rgb = ice;
       let shade = 1;
-      if (ty !== T.WATER && ty !== T.DEEP) {
+      const k = world.objKind[i];
+      if (k && BUILT.has(KINDS[k])) {
+        rgb = winter ? roofSnow : roofRed;
+      } else if (ty !== T.WATER && ty !== T.DEEP) {
         // light from the north-west, stronger on the mountains
         const sh = world.shade[i];
         shade = 1 + sh * (ty === T.STONE ? 0.35 : 0.14);

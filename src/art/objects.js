@@ -1,6 +1,7 @@
 import { Pix, bayer, mix } from './pixel.js';
 import { C, SEASON } from './palette.js';
 import { Rng } from '../core/rng.js';
+import { BUILDINGS, BUILDING_KINDS } from './buildings.js';
 
 // Generated pixel art for the valley's natural objects, per season.
 // Each sprite has an anchor (ax, ay): the pixel that sits on the tile's base.
@@ -8,7 +9,7 @@ import { Rng } from '../core/rng.js';
 const cache = new Map();
 
 export function objectSprite(kind, season, variant) {
-  const v = variant % 4;
+  const v = BUILDING_KINDS.has(kind) ? variant % 24 : variant % 4;
   const key = kind + '|' + season + '|' + v;
   let s = cache.get(key);
   if (!s) {
@@ -232,6 +233,7 @@ const MAKERS = {
   stump,
   driftwood,
   shell,
+  ...BUILDINGS,
 };
 
 // Which objects block track (everything except tiny beach finds).

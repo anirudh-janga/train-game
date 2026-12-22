@@ -14,7 +14,9 @@ Built for iPad in Safari; it also works with a mouse or trackpad.
 ## How to play
 - **Look:** drag to wander, pinch to zoom (it settles on crisp pixel sizes). Zoom right out for the map of the whole continent; tap the map to fly there. Tap anything to learn what it is, how high or how deep.
 - **Track:** draw with one finger. Track curves and joins itself; crossing a river or lake builds a bridge, a shallow strait gets a causeway bridge, the deep sea can't be bridged, and a line into a mountain becomes a tunnel. Two fingers move the map while building.
-- **Remove** erases track; **Undo** steps back.
+- **Station:** tap a straight stretch of track (three tiles) to build a station. It's named after the town it serves; a city gets a grand brick station with a clock tower, a town a timber station, a village or the open country a little halt.
+- **Remove** erases track (tap a platform to close a station); **Undo** steps back.
+- About 150 settlements: cities, towns, villages and hamlets, each with a name, population, streets, houses, shops, a church, market stalls and farmland that follows the seasons.
 - More (stations, towns, trains, decorations) arrives story by story; see `PLAN.md`.
 - Add `?season=summer` (or spring, autumn, winter) to the URL to peek at another season.
 

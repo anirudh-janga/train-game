@@ -1,5 +1,6 @@
 import { Simplex } from '../core/noise.js';
 import { clamp, smoothstep, hash2 } from '../core/rng.js';
+import { foundTowns } from './towns.js';
 
 export const TILE = 16;
 // One big continent, the same for every player: generated from a fixed seed.
@@ -11,7 +12,10 @@ export const T = { GRASS: 0, MEADOW: 1, FOREST: 2, SAND: 3, WATER: 4, DIRT: 5, S
 export const isWater = (t) => t === T.WATER || t === T.DEEP;
 
 // Natural objects, one per tile at most, stored compactly by id.
-export const KINDS = [null, 'oak', 'pine', 'maple', 'birch', 'cherry', 'apple', 'bush', 'stump', 'rock', 'boulder', 'driftwood', 'shell'];
+export const KINDS = [null, 'oak', 'pine', 'maple', 'birch', 'cherry', 'apple', 'bush', 'stump', 'rock', 'boulder', 'driftwood', 'shell',
+  'cottage', 'townhouse', 'shop', 'church', 'hall', 'barn', 'stall', 'well', 'lamp', 'fence', 'haystack'];
+// Buildings can't be built through; trees and rocks are cleared for track.
+export const BUILT = new Set(['cottage', 'townhouse', 'shop', 'church', 'hall', 'barn', 'stall', 'well']);
 const KIND_ID = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 
 const N4 = [1, -1, W, -W];
@@ -19,6 +23,8 @@ const N4 = [1, -1, W, -W];
 export class World {
   constructor(seed = SEED) {
     this.seed = seed;
+    this.W = W;
+    this.H = H;
     this.n = new Simplex(seed);
     this.n2 = new Simplex(seed * 7 + 11);
     this.tiles = new Uint8Array(W * H);
@@ -29,6 +35,7 @@ export class World {
     this.objVar = new Uint8Array(W * H);
     this.ocean = new Uint8Array(W * H); // 1 = sea water reachable from the map edge
     this.rivers = [];
+    this.towns = [];
     this.listeners = [];
   }
 
@@ -64,6 +71,7 @@ export class World {
       ['growing the forests', () => this.biomes()],
       ['sounding the sea', () => this.soundings()],
       ['planting trees', () => this.scatter()],
+      ['founding the towns', () => foundTowns(this)],
     ];
   }
 
@@ -298,6 +306,12 @@ export class World {
         }
       }
     }
+  }
+
+  setObject(x, y, kind, variant = 0) {
+    const i = y * W + x;
+    this.objKind[i] = kind ? KIND_ID[kind] : 0;
+    this.objVar[i] = variant & 255;
   }
 
   place(kind, x, y, variant = 0) {

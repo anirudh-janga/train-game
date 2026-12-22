@@ -1,4 +1,4 @@
-import { TILE, W, H, T } from '../world/world.js';
+import { TILE, W, H, T, KINDS, BUILT } from '../world/world.js';
 import { trackTile } from './trackart.js';
 import { opp } from './track.js';
 import { C } from '../art/palette.js';
@@ -19,7 +19,12 @@ export class Builder {
     const i = y * W + x;
     // bridges cross rivers, lakes and shallow straits, never the deep sea
     const w = this.world;
-    return w.tiles[i] !== T.DEEP && !(w.ocean[i] && w.depth[i] > 3);
+    if (w.tiles[i] === T.DEEP || (w.ocean[i] && w.depth[i] > 3)) { this.why = 'Too deep to bridge here: the sea floor drops away. Try a narrower strait'; return false; }
+    const k = KINDS[w.objKind[i]];
+    if (k && BUILT.has(k)) { this.why = 'Buildings are in the way: go round them, or along a street'; return false; }
+    if (this.game.stations?.at[i]) { this.why = 'A station is in the way'; return false; }
+    if (this.game.stations?.onRails(i)) { this.why = 'Those are a station’s rails: build around it, or remove the station first'; return false; }
+    return true;
   }
 
   start(wx, wy, mode) {
@@ -71,6 +76,9 @@ export class Builder {
   }
 
   clearObject(x, y) {
+    if (!this.world.inside(x, y)) return;
+    const k = KINDS[this.world.objKind[y * W + x]];
+    if ((k && BUILT.has(k)) || this.game.stations?.at[y * W + x]) return; // never demolish buildings
     const o = this.world.removeAt(x, y);
     if (o) { this.removed.push(o); this.game.cleared.add(y * W + x); }
   }
@@ -111,7 +119,8 @@ export class Builder {
       if (this.history.length > 50) this.history.shift();
       this.game.dirty = true;
     }
-    if (this.blocked) this.game.ui.toast('Too deep to bridge here: the sea floor drops away. Try a narrower strait');
+    if (this.blocked) this.game.ui.toast(this.why || 'Can’t build there');
+    this.game.stations?.validate();
     this.blocked = false;
     this.last = null;
   }
@@ -121,6 +130,7 @@ export class Builder {
     if (!h) return false;
     this.track.undo(h.rec);
     for (const o of h.removed) { this.world.place(o.kind, o.x, o.y, o.variant); this.game.cleared.delete(o.y * W + o.x); }
+    this.game.stations?.validate();
     this.game.dirty = true;
     return true;
   }
