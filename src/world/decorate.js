@@ -20,6 +20,12 @@ export class Decorate {
     this.item = null; // { kind } or { paint }
     this.shelf = 0;
     this.n = 0;
+    // track or a station cleared a decoration: it's gone for good
+    this.world.on((ev) => {
+      if (ev.type !== 'object') return;
+      const i = ev.y * W + ev.x;
+      if (this.decor.has(i) && !this.world.objKind[i]) this.decor.delete(i);
+    });
   }
 
   // ---- placing ----
@@ -60,7 +66,8 @@ export class Decorate {
     if (t === T.STONE) return fail('Mountains can’t be painted');
     if (t === T.DEEP || (w.ocean[i] && !this.paint.has(i))) return fail('The sea is the sea: paint ponds inland');
     if (g.stations.at[i] || g.stations.onRails(i)) return fail('That’s part of a station');
-    if (type === T.WATER && (w.objKind[i] || g.track.has(i))) return fail('Clear the spot first: ponds need open ground');
+    if (g.track.has(i)) return fail('The railway runs here: paint around it');
+    if (type === T.WATER && w.objKind[i]) return fail('Clear the spot first: ponds need open ground');
     if (PAINT_PRICE[what] > g.coins) return fail('Not enough coins for more paint');
     if (!this.paint.has(i)) this.paint.set(i, [type, t, w.depth[i]]);
     else this.paint.get(i)[0] = type;
@@ -164,7 +171,8 @@ export class Decorate {
     };
   }
 
-  load(o) {
+  // Painted ground goes down first: track, stations and trains rest on it.
+  loadPaint(o) {
     const w = this.world;
     for (const [i, t] of o?.paint || []) {
       if (!(i >= 0 && i < w.tiles.length) || w.tiles[i] === T.STONE || w.tiles[i] === T.DEEP) continue;
@@ -172,8 +180,14 @@ export class Decorate {
       if (t === T.WATER) w.depth[i] = 1;
       w.tiles[i] = t;
     }
+  }
+
+  // Decorations go on last, only where nothing else has since been built.
+  loadDecor(o) {
+    const w = this.world, g = this.game;
     for (const [i, k, v] of o?.decor || []) {
       if (!(i >= 0 && i < w.tiles.length) || !PRICE[k] || isWater(w.tiles[i])) continue;
+      if (g.track.has(i) || g.stations.at[i]) continue;
       w.setObject(i % W, (i / W) | 0, k, v);
       this.decor.set(i, [k, v]);
     }

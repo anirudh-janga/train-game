@@ -8,6 +8,9 @@ export function el(tag, cls, html) {
   return e;
 }
 
+// Escape text the player typed before it goes into HTML.
+export const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
 const SEASON_ICON = { spring: '🌸', summer: '☀️', autumn: '🍁', winter: '❄️' };
 
 // The on-screen frame: title, date & coins, toolbar, toasts and a side panel.

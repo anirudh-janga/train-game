@@ -1,4 +1,4 @@
-import { el } from './ui.js';
+import { el, esc } from './ui.js';
 import { icon } from './icons.js';
 import { ENGINES, CAR_TYPES, PAINTS, carDef, carSprite } from '../art/trainart.js';
 
@@ -132,7 +132,7 @@ export function trainCard(game, t) {
     root.append(pv);
     const st = game.stations.list.find((s) => s.id === t.target);
     const at = game.stations.list.find((s) => s.id === t.lastStop);
-    const doing = t.state === 'dwell' && at ? `Standing at ${at.name}` : st ? `Heading for ${st.name}` : game.stations.list.length ? 'Wandering the line: no station it can reach' : 'Wandering the line: build stations to give it somewhere to go';
+    const doing = t.state === 'dwell' && at ? `Standing at ${esc(at.name)}` : st ? `Heading for ${esc(st.name)}` : game.stations.list.length ? 'Wandering the line: no station it can reach' : 'Wandering the line: build stations to give it somewhere to go';
     root.append(el('p', '', `${carDef(t.engine).name} engine · ${t.carTypes.length} car${t.carTypes.length === 1 ? '' : 's'}`));
     root.append(el('p', '', doing));
     root.append(el('p', '', `Earned so far: ${COIN}${t.earned}`));

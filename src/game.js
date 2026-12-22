@@ -47,14 +47,15 @@ export class Game {
     this.renderer = new WorldRenderer(this.world, this.ground);
     // trees cleared for track stay cleared (the world itself regenerates)
     this.cleared = new Set(this.save?.cleared || []);
+    this.decorate = new Decorate(this);
+    this.decorate.loadPaint(this.save?.mine); // before track and stations: they stand on it
     this.track = new Track(this.world);
     if (this.save?.track) this.track.load(this.save.track);
     this.builder = new Builder(this);
     this.stations = new Stations(this);
     this.stations.load(this.save?.stations); // before clearing, so closing one can restore its plot
     for (const i of this.cleared) if (i >= 0 && i < W * H) this.world.objKind[i] = 0;
-    this.decorate = new Decorate(this);
-    this.decorate.load(this.save?.mine);
+    this.decorate.loadDecor(this.save?.mine);
     this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
     this.trains = new Trains(this);
     this.owned = new Set(['tank', ...(this.save?.owned || [])]);
