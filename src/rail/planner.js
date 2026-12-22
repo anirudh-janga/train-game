@@ -10,7 +10,7 @@ const BRIDGE = 1.2; // extra per tile of bridge (land is preferred)
 const TUNNEL = 0.8; // extra per tile of tunnel
 const CROSS = 4; // crossing another line
 const STREET = 0.6; // running along a town street (fields are nicer)
-const PAD = 14; // search margin around the start and end
+const PAD = 22; // search margin around the start and end
 export const MAX_LEN = 180;
 
 const NS = pairBit(0, 2), EW = pairBit(1, 3);

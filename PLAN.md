@@ -42,3 +42,37 @@ paint jobs, engines and station styles. Make the valley yours, forever.
 
 Each pull request is reviewed and its blocking issues fixed before merging into
 `main`.
+
+
+## Part two: the Railroad Tycoon pass
+
+### What players loved in Railroad Tycoon (and Railway Empire, Transport Tycoon)
+
+1. **Supply chains you can see.** Farms, forests, mines and fisheries make
+   goods; mills and towns want them. Linking a producer to the place that
+   wants its cargo, and watching a train of logs or coal roll in, is the
+   heart of those games.
+2. **Towns that grow because of you.** A sleepy village served by your line
+   turns into a busy town: new houses, more passengers, a bigger station.
+3. **Train-watching.** Long mixed trains with their loads on show, crossing
+   viaducts and plunging into tunnels: players spend hours just watching.
+4. **A first train fast.** Build a line, place two stations, and a train is
+   earning within a minute.
+5. **Eras and a locomotive roster.** Old 4-4-0s give way to Pacifics and
+   diesels; each new engine is an event.
+6. **The newspaper.** Headlines celebrating your railway ("Golden spike
+   driven at Foxbury!") made every milestone feel historic.
+7. **Grand engineering.** Viaducts, trestles, tunnels and big terminals made
+   the railway feel heroic.
+
+What we leave out, to stay cozy: stock markets, rival companies, bankruptcy,
+crashes and timetables.
+
+### Stories
+
+| # | Story | Contents |
+|---|-------|----------|
+| 8 | Grand railways | Bold, readable track: warm ballast embankment with outline and shadow, chunky sleepers, bright steel rails; timber trestles and stone viaducts with piers in the water; tunnel portals; default zoom shows the detail |
+| 9 | Golden spike | Drag a line from one town to another and the game builds a station at each end and sends off a train, with a newspaper headline |
+| 10 | Industries & cargo | Farms, sawmills, mines, fisheries and dairies across the land; towns show what they want in bubbles; trains carry the right cargo (loads visible in the wagons) and deliveries pay well and grow towns (new houses pop up) |
+| 11 | The Gazette & eras | A newspaper with headlines for milestones; years pass as the railway grows, and each era brings a new locomotive with a celebration |

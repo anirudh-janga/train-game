@@ -1,5 +1,5 @@
 import { TILE, W, H, T, KINDS, BUILT, isWater } from '../world/world.js';
-import { trackTile } from './trackart.js';
+import { trackTile, trackShadow, pier } from './trackart.js';
 import { Planner } from './planner.js';
 import { dress, undress } from './scenery.js';
 import { C } from '../art/palette.js';
@@ -49,13 +49,16 @@ export class Builder {
       this.a = pd.a; this.b = -1; this.hint = pd.hint; this.preview = pd.preview;
       return;
     }
-    if (this.game.stations?.onRails(i)) { this.why = 'Those are a station’s rails: start beyond the platform'; this.blocked = true; return; }
-    const why = this.planner.blocked(i);
-    if (why && !this.track.has(i)) { this.why = why; this.blocked = true; return; }
-    this.a = i;
+    // starting on a house or a station's rails: begin beside it instead
+    this.a = -1;
+    const start = this.snap(i);
+    if (this.game.stations?.onRails(start)) { this.why = 'Those are a station’s rails: start beyond the platform'; this.blocked = true; return; }
+    const why = this.planner.blocked(start);
+    if (why && !this.track.has(start)) { this.why = why; this.blocked = true; return; }
+    this.a = start;
     this.b = -1;
     this.hint = -1;
-    this.preview = { path: [i], ok: true };
+    this.preview = { path: [start], ok: true };
   }
 
   move(wx, wy) {
@@ -83,8 +86,9 @@ export class Builder {
     const P = this.planner, tr = this.track, st = this.game.stations;
     const fine = (i) => (tr.has(i) ? !st?.onRails(i) : !P.blocked(i));
     if (fine(b)) return b;
-    const bx = b % W, by = (b / W) | 0, ax = this.a % W, ay = (this.a / W) | 0;
-    const reach = Math.hypot(bx - ax, by - ay);
+    const bx = b % W, by = (b / W) | 0;
+    const ax = this.a >= 0 ? this.a % W : bx, ay = this.a >= 0 ? (this.a / W) | 0 : by;
+    const reach = this.a >= 0 ? Math.hypot(bx - ax, by - ay) : Infinity;
     let best = b, bd = Infinity;
     for (let r = 1; r <= 4; r++) {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -150,6 +154,7 @@ export class Builder {
     }
     this.game.audio?.click();
     this.game.stations?.validate();
+    this.game.onLineBuilt?.(path);
   }
 
   // A just-built line: a sweep of sparkles and dust runs along it, and each
@@ -279,18 +284,49 @@ export class Builder {
   draw(ctx, vis, season) {
     const tr = this.track;
     if (!tr.tiles.size) return;
+    // shadows first, then piers, then the rails over them
+    for (let y = vis.y0; y <= vis.y1; y++) {
+      for (let x = vis.x0; x <= vis.x1; x++) {
+        const i = y * W + x;
+        if ((!tr.pairs[i] && !tr.stubs[i]) || tr.isTunnel(i)) continue;
+        const bridge = tr.isBridge(i);
+        ctx.drawImage(trackShadow(tr.pairs[i], tr.stubs[i], bridge), x * TILE + (bridge ? 2 : 0), y * TILE + (bridge ? 5 : 2));
+        if (bridge && (x + y) % 2 === 0) ctx.drawImage(pier(), x * TILE, y * TILE + 6);
+      }
+    }
     for (let y = vis.y0; y <= vis.y1; y++) {
       for (let x = vis.x0; x <= vis.x1; x++) {
         const i = y * W + x;
         if (!tr.pairs[i] && !tr.stubs[i]) continue;
         if (tr.isTunnel(i)) { this.drawTunnel(ctx, x, y, i); continue; }
         const bridge = tr.isBridge(i);
-        if (bridge) {
-          ctx.fillStyle = 'rgba(20,40,60,0.35)'; // shadow on the water
-          ctx.fillRect(x * TILE + 1, y * TILE + 3, TILE, TILE);
-        }
         ctx.drawImage(trackTile(tr.pairs[i], tr.stubs[i], bridge, season), x * TILE, y * TILE);
+        if (bridge) this.truss(ctx, x, y, tr.pairs[i]);
       }
+    }
+  }
+
+  // A red iron lattice along a bridge's sides, the far one rising above the deck.
+  truss(ctx, x, y, pairs) {
+    const ew = pairs === 16, ns = pairs === 2;
+    if (!ew && !ns) return;
+    const X = x * TILE, Y = y * TILE;
+    ctx.fillStyle = '#8a2a24';
+    if (ew) {
+      for (const [top, h] of [[Y - 3, 5], [Y + 14, 3]]) {
+        ctx.fillRect(X, top, TILE, 1);
+        ctx.fillRect(X, top + h - 1, TILE, 1);
+        for (let k = 0; k < TILE; k++) { const t = (k % 8) / 7, yy = Math.round(top + (k % 16 < 8 ? t : 1 - t) * (h - 1)); ctx.fillRect(X + k, yy, 1, 1); }
+      }
+      ctx.fillStyle = '#c8473a';
+      ctx.fillRect(X, Y - 3, TILE, 1);
+    } else {
+      for (const left of [X + 1, X + 13]) {
+        ctx.fillRect(left, Y, 1, TILE); ctx.fillRect(left + 1, Y, 1, TILE);
+        for (let k = 0; k < TILE; k += 4) ctx.fillRect(left - 1, Y + k, 4, 1);
+      }
+      ctx.fillStyle = '#c8473a';
+      ctx.fillRect(X + 1, Y, 1, TILE); ctx.fillRect(X + 13, Y, 1, TILE);
     }
   }
 
