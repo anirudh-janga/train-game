@@ -29,7 +29,7 @@ html, body {
 }
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
-#ui .title, #ui .hud { pointer-events: none; }
+#ui .title, #ui .hud, #ui .toast { pointer-events: none; }
 #loading {
   position: fixed;
   inset: 0;

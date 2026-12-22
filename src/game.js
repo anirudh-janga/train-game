@@ -4,13 +4,14 @@ import { WorldRenderer } from './world/render.js';
 import { View } from './engine/view.js';
 import { Input } from './engine/input.js';
 import { UI } from './ui/ui.js';
-import { realSeason } from './art/palette.js';
+import { realSeason, isSouthern } from './art/palette.js';
 import { load, save } from './save.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
   const season = realSeason(now);
-  const startMonth = { spring: 2, summer: 5, autumn: 8, winter: 11 }[season];
+  let startMonth = { spring: 2, summer: 5, autumn: 8, winter: 11 }[season];
+  if (isSouthern()) startMonth = (startMonth + 6) % 12;
   let start = new Date(now.getFullYear(), startMonth, 1);
   if (start > now) start = new Date(now.getFullYear() - 1, startMonth, 1);
   let day = Math.floor((now - start) / 86400000) + 1;
@@ -22,10 +23,9 @@ export class Game {
   constructor(canvas, uiRoot) {
     this.canvas = canvas;
     this.uiRoot = uiRoot;
-    const saved = load();
     const qs = new URLSearchParams(location.search);
-    const qseed = parseInt(qs.get('seed'), 10);
-    this.save = saved && (!qseed || saved.seed === qseed) ? saved : null;
+    const qseed = parseInt(qs.get('seed'), 10) || null;
+    this.save = load(qseed);
     this.seed = this.save?.seed ?? (qseed || 1 + Math.floor(Math.random() * 999983));
     this.coins = this.save?.coins ?? 100;
     this.time = 0;
@@ -105,6 +105,7 @@ export class Game {
     }
     const v = this.view;
     v.step(dt);
+    this.ground.work(this.ready ? 6 : 40);
     const ctx = v.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#1f4f7a';

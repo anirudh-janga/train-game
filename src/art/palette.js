@@ -65,14 +65,18 @@ export const SEASON_NAMES = ['spring', 'summer', 'autumn', 'winter'];
 // Southern-hemisphere time zones flip the calendar.
 const SOUTHERN_TZ = /^(Australia|Antarctica|Pacific\/(Auckland|Chatham|Fiji|Tongatapu|Apia|Noumea)|America\/(Sao_Paulo|Argentina|Santiago|Montevideo|Asuncion|La_Paz|Lima)|Africa\/(Johannesburg|Maputo|Harare|Windhoek|Gaborone|Maseru|Mbabane|Lusaka|Blantyre)|Indian\/(Mauritius|Reunion|Antananarivo))/;
 
+export function isSouthern() {
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* old browsers */ }
+  return SOUTHERN_TZ.test(tz);
+}
+
 // The valley follows the player's real season (a ?season= override helps testing).
 export function realSeason(date = new Date()) {
   const q = new URLSearchParams(location.search).get('season');
   if (SEASON_NAMES.includes(q)) return q;
   let m = date.getMonth();
-  let tz = '';
-  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* old browsers */ }
-  if (SOUTHERN_TZ.test(tz)) m = (m + 6) % 12;
+  if (isSouthern()) m = (m + 6) % 12;
   if (m >= 2 && m <= 4) return 'spring';
   if (m >= 5 && m <= 7) return 'summer';
   if (m >= 8 && m <= 10) return 'autumn';

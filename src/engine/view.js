@@ -9,7 +9,7 @@ export class View {
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.cx = (W * TILE) / 2; // camera centre in world pixels
     this.cy = (H * TILE) / 2;
-    this.scale = 4; // device px per art px (may be fractional while pinching)
+    this.scale = 6; // device px per art px (may be fractional while pinching)
     this.target = null; // smooth glide { cx, cy, scale }
     this.resize();
     addEventListener('resize', () => this.resize());

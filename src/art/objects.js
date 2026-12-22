@@ -22,7 +22,7 @@ export function objectSprite(kind, season, variant) {
 }
 
 // Shade a set of overlapping blobs with a 5-step ramp, light from the top-left.
-function canopy(p, blobs, ramp, rng, { speckle = 0.06, outline = true } = {}) {
+function canopy(p, blobs, ramp, rng, { speckle = 0, outline = true } = {}) {
   const lx = -0.55, ly = -0.75;
   const tmp = new Pix(p.w, p.h);
   const level = new Float32Array(p.w * p.h).fill(-1);
@@ -39,7 +39,7 @@ function canopy(p, blobs, ramp, rng, { speckle = 0.06, outline = true } = {}) {
     const l = level[y * p.w + x];
     if (l < -0.5) continue;
     // ordered dither between bands for that soft-but-crisp farm-game look
-    const t = Math.max(0, Math.min(0.999, (l + 0.55) / 1.3 + (bayer(x, y) - 0.5) * 0.22));
+    const t = Math.max(0, Math.min(0.999, (l + 0.55) / 1.3 + (bayer(x, y) - 0.5) * 0.1));
     let idx = Math.floor(t * 4) + 1; // 1..4 (0 reserved for outline)
     if (rng.next() < speckle && idx > 1) idx -= 1; // leafy speckle
     p.set(x, y, ramp[Math.min(4, idx)]);
@@ -51,7 +51,7 @@ function canopy(p, blobs, ramp, rng, { speckle = 0.06, outline = true } = {}) {
       if (p.filled(cx, cy)) { p.set(cx, cy, ramp[4]); p.set(cx + 1, cy, ramp[4]); p.set(cx - 1, cy + 1, ramp[3]); }
     }
   }
-  if (outline) p.outline(mix(ramp[0], C.ink, 0.45));
+  if (outline) p.outline(mix(ramp[0], C.ink, 0.2));
 }
 
 function trunk(p, x, top, bottom, w, bark = [C.wood0, C.wood1, C.wood2]) {
@@ -143,7 +143,7 @@ function pine(s, season, rng) {
       for (let k = 0; k < 3; k++) p.set(Math.round(15 - rng.float(1, half * 0.7)), top + Math.round(rng.float(4, 11)), ramp[3]);
     }
   }
-  p.outline(mix(ramp[0], C.ink, 0.5));
+  p.outline(mix(ramp[0], C.ink, 0.25));
   return { pix: p, ax: 15, ay: 46 };
 }
 

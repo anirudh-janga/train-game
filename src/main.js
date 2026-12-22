@@ -11,7 +11,9 @@ async function boot() {
     const game = new Game(document.getElementById('game'), document.getElementById('ui'));
     game.init();
     window.__game = game;
-    document.getElementById('loading').classList.add('done');
+    // keep the loader up until the first view is painted
+    const wait = () => (game.ground.busy ? requestAnimationFrame(wait) : (game.ready = true, document.getElementById('loading').classList.add('done')));
+    requestAnimationFrame(() => requestAnimationFrame(wait));
   } catch (err) {
     console.error(err);
     if (msg) msg.textContent = 'Something went wrong: ' + (err?.message || err);

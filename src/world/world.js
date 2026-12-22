@@ -55,8 +55,8 @@ export class World {
         else {
           // ring of woods around the valley
           const edge = Math.min(x, W - 1 - x, y) + n.noise(x * 0.15, y * 0.15) * 2.5;
-          if (edge < 5) type = T.FOREST;
-          else if (m > 0.22) type = T.FOREST;
+          if (edge < 6) type = T.FOREST;
+          else if (m > 0.38) type = T.FOREST;
           else if (n.fbm(x * 0.07 + 90, y * 0.07, 2) > 0.32) type = T.MEADOW;
           // rocky highland corner in the north
           const rd = Math.hypot((x / W - rockyX) * 1.4, y / H - 0.12);
@@ -101,24 +101,26 @@ export class World {
         const r = rng.next();
         const k = rng.next();
         let kind = null;
+        const grove = n.noise(x * 0.09 + 7, y * 0.09);
         if (type === T.FOREST) {
-          if (r < 0.55) kind = k < 0.4 ? 'pine' : k < 0.75 ? 'oak' : k < 0.88 ? 'maple' : 'birch';
-          else if (r < 0.62) kind = 'bush';
-          else if (r < 0.65) kind = 'stump';
+          // woods: a tidy canopy with clearings, trees on alternating tiles
+          if ((x + y) % 2 === 0 && r < 0.75) kind = k < 0.45 ? 'pine' : k < 0.8 ? 'oak' : k < 0.92 ? 'maple' : 'birch';
+          else if (r < 0.04) kind = 'bush';
         } else if (type === T.GRASS) {
-          const grove = n.noise(x * 0.12 + 7, y * 0.12);
-          if (r < 0.025 + Math.max(0, grove) * 0.05) kind = k < 0.3 ? 'oak' : k < 0.5 ? 'cherry' : k < 0.65 ? 'apple' : k < 0.8 ? 'maple' : 'pine';
-          else if (r < 0.045) kind = 'bush';
-          else if (r < 0.055) kind = 'rock';
+          // occasional groves; most grass stays open
+          if (grove > 0.45 && r < 0.18) kind = k < 0.45 ? 'oak' : k < 0.7 ? 'maple' : 'pine';
+          else if (r < 0.004) kind = k < 0.5 ? 'oak' : 'cherry';
+          else if (r < 0.01) kind = 'bush';
+          else if (r < 0.013) kind = 'rock';
         } else if (type === T.MEADOW) {
-          if (r < 0.012) kind = k < 0.5 ? 'cherry' : 'apple';
-          else if (r < 0.03) kind = 'bush';
+          if (grove > 0.5 && r < 0.12) kind = k < 0.5 ? 'cherry' : 'apple';
+          else if (r < 0.006) kind = 'bush';
         } else if (type === T.STONE) {
-          if (r < 0.12) kind = k < 0.3 ? 'boulder' : 'rock';
-          else if (r < 0.2) kind = 'pine';
+          if (r < 0.06) kind = k < 0.35 ? 'boulder' : 'rock';
+          else if (r < 0.1) kind = 'pine';
         } else if (type === T.SAND) {
-          if (r < 0.015) kind = 'driftwood';
-          else if (r < 0.03) kind = 'shell';
+          if (r < 0.008) kind = 'driftwood';
+          else if (r < 0.016) kind = 'shell';
         }
         if (kind) this.place(kind, x, y, (hash2(x, y, this.seed) * 1e6) | 0, true);
       }
@@ -161,9 +163,10 @@ export class World {
 
   // Pixel-level terrain type with jittered borders, so edges look hand drawn.
   typeAtPixel(px, py) {
-    const j = 3.2;
-    const jx = (this.n.noise(px * 0.11, py * 0.11) + this.n.noise(px * 0.35, py * 0.35) * 0.35) * j;
-    const jy = (this.n2.noise(px * 0.11, py * 0.11) + this.n2.noise(px * 0.35, py * 0.35) * 0.35) * j;
+    // smooth, low-frequency wobble: rounded organic shapes, not ragged ones
+    const j = 4;
+    const jx = this.n.noise(px * 0.06, py * 0.06) * j;
+    const jy = this.n2.noise(px * 0.06, py * 0.06) * j;
     const tx = Math.floor((px + jx) / TILE), ty = Math.floor((py + jy) / TILE);
     return this.get(tx, ty);
   }

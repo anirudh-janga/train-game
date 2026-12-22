@@ -22,7 +22,12 @@ export class WorldRenderer {
     const c0x = Math.max(0, Math.floor(vis.x0 / CHUNK)), c1x = Math.min(CX - 1, Math.floor(vis.x1 / CHUNK));
     const c0y = Math.max(0, Math.floor(vis.y0 / CHUNK)), c1y = Math.min(CY - 1, Math.floor(vis.y1 / CHUNK));
     for (let cy = c0y; cy <= c1y; cy++) for (let cx = c0x; cx <= c1x; cx++) {
-      ctx.drawImage(this.ground.chunk(cx, cy), cx * CPX, cy * CPX);
+      const c = this.ground.chunk(cx, cy);
+      if (c) ctx.drawImage(c, cx * CPX, cy * CPX);
+      else {
+        ctx.fillStyle = season === 'winter' ? '#d3e0ea' : season === 'autumn' ? '#94873a' : '#4f9a3b';
+        ctx.fillRect(cx * CPX, cy * CPX, CPX, CPX);
+      }
     }
     this.drawWater(ctx, vis, t, season, view.scale);
     for (const fn of this.underlays || []) fn(ctx, vis, t);

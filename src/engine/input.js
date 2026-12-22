@@ -122,8 +122,23 @@ export class Input {
       this._wt = setTimeout(() => v.snapZoom(e.clientX, e.clientY), 150);
       return;
     }
-    const i = ZOOMS.findIndex((z) => z >= v.scale - 0.01);
-    const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + (e.deltaY > 0 ? -1 : 1)))];
+    // trackpad two-finger scroll pans; a mouse wheel notch steps the zoom
+    const trackpad = e.deltaMode === 0 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 40);
+    if (trackpad) {
+      v.vel = null;
+      v.cx += (e.deltaX * v.dpr) / v.scale;
+      v.cy += (e.deltaY * v.dpr) / v.scale;
+      v.clamp();
+      return;
+    }
+    if (e.deltaY === 0) return;
+    this._wheelAcc = (this._wheelAcc || 0) + e.deltaY;
+    if (Math.abs(this._wheelAcc) < 40) return;
+    const dir = this._wheelAcc > 0 ? -1 : 1;
+    this._wheelAcc = 0;
+    const cur = v.zoomTo ? v.zoomTo.s : v.scale;
+    const i = ZOOMS.findIndex((z) => z >= cur - 0.01);
+    const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? ZOOMS.length - 1 : i) + dir))];
     v.zoomTo = { s: next, sx: e.clientX, sy: e.clientY };
   }
 }
