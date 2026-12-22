@@ -23,9 +23,16 @@ export class Audio {
     this.phrase = [];
     this.rest = 0;
     // browsers only allow sound after the player touches the page
-    const unlock = () => { this.start(); removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock); };
-    addEventListener('pointerdown', unlock);
-    addEventListener('keydown', unlock);
+    // (iOS Safari only counts touchend/click as a gesture, so keep trying on
+    // every kind of touch until the context is really running)
+    const evs = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+    const unlock = () => {
+      this.start();
+      if (!this.ctx) return;
+      if (this.ctx.state !== 'running') this.ctx.resume?.();
+      if (this.ctx.state === 'running') for (const e of evs) removeEventListener(e, unlock, true);
+    };
+    for (const e of evs) addEventListener(e, unlock, true);
     settings.on((k) => { if (k === 'music' || k === 'sound' || k === 'volume') this.levels(); });
   }
 

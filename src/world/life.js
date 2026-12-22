@@ -128,6 +128,7 @@ export class Life {
     this.game.wind = this.wind;
     const weather = (this._wT = (this._wT || 0) - dt) > 0 ? this._weather : (this._wT = 15, this._weather = this.weather());
     const dark = darkness(this.hour());
+    this.state = { weather, dark };
     if (view.scale < 1) return;
     const a = view.toWorld(0, 0), b = view.toWorld(innerWidth, innerHeight);
     const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, span = Math.max(b.x - a.x, b.y - a.y);
@@ -144,6 +145,7 @@ export class Life {
     const wantFlies = season === 'winter' || weather === 'rain' ? 0 : dark < 0.4 && season !== 'autumn' ? 10 : dark > 0.7 && season === 'summer' ? 28 : 0;
     const night = dark > 0.7;
     this.flies = this.flies.filter((f) => Math.abs(f.x - cx) < span && Math.abs(f.y - cy) < span && f.night === night);
+    if (this.flies.length > wantFlies) this.flies.length = wantFlies;
     for (let tries = 0; this.flies.length < wantFlies && tries < 20; tries++) {
       const x = a.x + Math.random() * (b.x - a.x), y = a.y + Math.random() * (b.y - a.y);
       const i = Math.floor(y / TILE) * W + Math.floor(x / TILE), t = this.world.tiles[i];
@@ -160,6 +162,7 @@ export class Life {
     // ducks paddle on lakes and rivers (not the sea, not when frozen)
     const wantDucks = season === 'winter' ? 0 : 6;
     this.ducks = this.ducks.filter((d) => Math.abs(d.x - cx) < span && Math.abs(d.y - cy) < span);
+    if (this.ducks.length > wantDucks) this.ducks.length = wantDucks;
     for (let tries = 0; this.ducks.length < wantDucks && tries < 12; tries++) {
       const x = a.x + Math.random() * (b.x - a.x), y = a.y + Math.random() * (b.y - a.y);
       const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), i = ty * W + tx;
@@ -269,8 +272,9 @@ export class Life {
         if (tr.track.isTunnel(P.tile)) continue;
         const d = carDef(t.cars[c].type);
         if (d.passengers) ctx.drawImage(this.window, P.x - 6, P.y - 10);
-        if (c === 0) {
-          const dir = 1;
+        if (d.kind === 'engine') {
+          // the lamp shines the way the engine faces (it may be pushing)
+          const dir = t.flipped ? -1 : 1;
           const hx = P.x + Math.cos(P.a) * (d.L / 2 + 10) * dir, hy = P.y + Math.sin(P.a) * (d.L / 2 + 10) * dir;
           ctx.drawImage(this.head, hx - 18, hy - 18);
         }
