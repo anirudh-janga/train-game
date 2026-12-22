@@ -1,0 +1,169 @@
+import { TILE, W, H, T, isWater, KINDS, BUILT } from '../world/world.js';
+import { PAIRS, pairBit } from './track.js';
+import { stationSprite, drawPlatform } from '../art/stationart.js';
+import { hash2 } from '../core/rng.js';
+import { C } from '../art/palette.js';
+
+const NS = pairBit(0, 2), EW = pairBit(1, 3);
+const PRE = ['Ash', 'Bramble', 'Clover', 'Dipper', 'Elm', 'Fern', 'Gorse', 'Heather', 'Juniper', 'Kestrel', 'Larch', 'Merlin', 'Nettle', 'Osprey', 'Plover', 'Rowan', 'Sedge', 'Tansy', 'Vetch', 'Wagtail'];
+
+// Stations sit on three straight tiles of track, with a platform and a
+// building on one side. Each is named after the town it serves.
+export class Stations {
+  constructor(game) {
+    this.game = game;
+    this.world = game.world;
+    this.track = game.track;
+    this.list = [];
+    this.at = new Int16Array(W * H); // side tiles: station id + 1
+  }
+
+  // Can a station go here? Returns the layout or a reason it can't.
+  plan(tx, ty) {
+    const w = this.world, tr = this.track;
+    if (!w.inside(tx, ty)) return { why: 'Off the map' };
+    const i = ty * W + tx;
+    const p = tr.pairs[i];
+    if (!p) return { why: 'Tap on a railway line to build a station' };
+    if (p !== NS && p !== EW) return { why: 'Stations need a straight piece of track, away from junctions' };
+    const vertical = p === NS;
+    const along = vertical ? [[0, -1], [0, 0], [0, 1]] : [[-1, 0], [0, 0], [1, 0]];
+    for (const [dx, dy] of along) {
+      const j = (ty + dy) * W + tx + dx;
+      if (tr.pairs[j] !== p || tr.stubs[j] || tr.isBridge(j) || tr.isTunnel(j)) return { why: 'A station needs three tiles of straight track on dry land' };
+      if (this.list.some((s) => s.tiles.includes(j))) return { why: 'There is already a station here' };
+    }
+    // a side with room for the platform and building, facing the town if any
+    const town = this.nearestTown(tx, ty);
+    const sides = vertical ? [[1, 0], [-1, 0]] : [[0, -1], [0, 1]];
+    if (town) sides.sort((a, b) => Math.hypot(tx + a[0] - town.x, ty + a[1] - town.y) - Math.hypot(tx + b[0] - town.x, ty + b[1] - town.y));
+    for (const [sx, sy] of sides) {
+      let ok = true;
+      for (const [dx, dy] of along) {
+        const x = tx + dx + sx, y = ty + dy + sy, j = y * W + x;
+        const k = KINDS[w.objKind[j]];
+        if (!w.inside(x, y) || isWater(w.tiles[j]) || w.tiles[j] === T.STONE || tr.has(j) || this.at[j] || (k && BUILT.has(k))) { ok = false; break; }
+      }
+      if (ok) return { x: tx, y: ty, vertical, side: vertical ? sx : sy, town };
+    }
+    return { why: 'No room beside the line for a platform (houses, water or other track)' };
+  }
+
+  nearestTown(x, y) {
+    let best = null, bd = 1e9;
+    for (const t of this.world.towns) {
+      const d = Math.hypot(t.x - x, t.y - y);
+      if (d < t.R + 14 && d < bd) { bd = d; best = t; }
+    }
+    return best;
+  }
+
+  add(plan, quiet = false) {
+    const { x, y, vertical, side, town } = plan;
+    const id = this.list.length ? Math.max(...this.list.map((s) => s.id)) + 1 : 1;
+    const along = vertical ? [[0, -1], [0, 0], [0, 1]] : [[-1, 0], [0, 0], [1, 0]];
+    const tiles = along.map(([dx, dy]) => (y + dy) * W + x + dx);
+    const sideTiles = along.map(([dx, dy]) => (y + dy + (vertical ? 0 : side)) * W + x + dx + (vertical ? side : 0));
+    for (const j of sideTiles) {
+      if (this.world.objKind[j]) { this.world.removeAt(j % W, (j / W) | 0); this.game.cleared.add(j); }
+      this.at[j] = id;
+    }
+    const style = town ? (town.kind === 'city' ? 'grand' : town.kind === 'town' ? 'station' : 'halt') : 'halt';
+    const s = { id, x, y, vertical, side, tiles, sideTiles, style, townId: town ? town.id : -1, name: this.nameFor(x, y, town) };
+    this.list.push(s);
+    if (!quiet) this.game.dirty = true;
+    return s;
+  }
+
+  nameFor(x, y, town) {
+    const taken = new Set(this.list.map((s) => s.name));
+    if (town) {
+      if (!taken.has(town.name)) return town.name;
+      const dir = Math.abs(x - town.x) > Math.abs(y - town.y) ? (x > town.x ? 'East' : 'West') : y > town.y ? 'South' : 'North';
+      for (const n of [`${town.name} ${dir}`, `${town.name} Junction`, `${town.name} Road`, `${town.name} Parkway`]) if (!taken.has(n)) return n;
+    }
+    // out in the country: named after the landscape
+    const w = this.world, i = y * W + x;
+    const pre = PRE[Math.floor(hash2(x, y, 41) * PRE.length)];
+    const what = w.elev[i] > 0.42 ? 'Pass' : w.seaDist[i] < 8 ? 'Sands' : w.tiles[i] === T.FOREST || w.objKind[i] ? 'Woods' : 'Halt';
+    let name = `${pre} ${what}`;
+    for (let k = 2; taken.has(name); k++) name = `${pre} ${what} ${k}`;
+    return name;
+  }
+
+  remove(s) {
+    for (const j of s.sideTiles) this.at[j] = 0;
+    this.list = this.list.filter((q) => q !== s);
+    this.game.dirty = true;
+  }
+
+  stationAt(i) {
+    return this.list.find((s) => s.tiles.includes(i) || s.sideTiles.includes(i)) || null;
+  }
+
+  // Remove stations whose track was taken away.
+  validate() {
+    for (const s of [...this.list]) {
+      const p = s.vertical ? NS : EW;
+      if (s.tiles.some((j) => this.track.pairs[j] !== p)) this.remove(s);
+    }
+  }
+
+  // Platforms are flat: drawn with the rails.
+  drawFlat(ctx, vis, season) {
+    for (const s of this.list) {
+      if (s.x < vis.x0 - 3 || s.x > vis.x1 + 3 || s.y < vis.y0 - 3 || s.y > vis.y1 + 3) continue;
+      if (s.vertical) {
+        const x = (s.x + s.side) * TILE + (s.side > 0 ? 0 : TILE - 9);
+        drawPlatform(ctx, x, (s.y - 1) * TILE, TILE * 3, true, s.side > 0 ? 'left' : 'right', season);
+      } else {
+        const y = (s.y + s.side) * TILE + (s.side > 0 ? 0 : TILE - 9);
+        drawPlatform(ctx, (s.x - 1) * TILE, y, TILE * 3, false, s.side > 0 ? 'top' : 'bottom', season);
+      }
+    }
+  }
+
+  // Buildings stand up: added to the depth-sorted list.
+  collect(list, vis, season) {
+    for (const s of this.list) {
+      if (s.x < vis.x0 - 3 || s.x > vis.x1 + 3 || s.y < vis.y0 - 3 || s.y > vis.y1 + 4) continue;
+      const spr = stationSprite(s.style, season);
+      let bx, by;
+      if (s.vertical) {
+        bx = (s.x + s.side) * TILE + 8 + s.side * (spr.pix.w / 2 - 6);
+        by = s.y * TILE + 12;
+      } else if (s.side < 0) {
+        bx = s.x * TILE + 8;
+        by = (s.y - 1) * TILE + TILE - 9; // building just behind the platform
+      } else {
+        bx = s.x * TILE + 8;
+        by = (s.y + 1) * TILE + TILE + 2;
+      }
+      list.push({ y: by, draw: (ctx) => ctx.drawImage(spr.canvas, bx - spr.ax, by - spr.ay) });
+    }
+  }
+
+  drawMap(ctx) {
+    for (const s of this.list) {
+      ctx.fillStyle = C.ink;
+      ctx.fillRect(s.x * TILE - 40, s.y * TILE - 40, 96, 96);
+      ctx.fillStyle = C.cream;
+      ctx.fillRect(s.x * TILE - 24, s.y * TILE - 24, 64, 64);
+    }
+  }
+
+  serialize() {
+    return this.list.map((s) => [s.x, s.y, s.side]);
+  }
+
+  load(arr) {
+    for (const [x, y, side] of arr || []) {
+      const p = this.plan(x, y);
+      if (p.why) continue;
+      p.side = side;
+      this.add(p, true);
+    }
+  }
+}
+
+export { PAIRS };

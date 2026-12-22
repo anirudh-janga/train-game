@@ -8,6 +8,8 @@ import { realSeason, isSouthern } from './art/palette.js';
 import { load, save } from './save.js';
 import { Track } from './rail/track.js';
 import { Builder } from './rail/builder.js';
+import { Stations } from './rail/stations.js';
+import { drawLabels } from './ui/labels.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -44,8 +46,11 @@ export class Game {
     this.track = new Track(this.world);
     if (this.save?.track) this.track.load(this.save.track);
     this.builder = new Builder(this);
-    this.renderer.underlays = [(ctx, vis) => this.builder.draw(ctx, vis, this.season)];
-    this.renderer.mapLayers = [(ctx) => this.builder.drawMap(ctx)];
+    this.stations = new Stations(this);
+    this.stations.load(this.save?.stations);
+    this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
+    this.renderer.extra = [{ collect: (list, vis) => this.stations.collect(list, vis, this.season) }];
+    this.renderer.mapLayers = [(ctx) => { this.builder.drawMap(ctx); this.stations.drawMap(ctx); }];
     this.world.on((ev) => {
       if (ev.type === 'object') this.renderer.overviewDirty = true;
     });
@@ -58,6 +63,7 @@ export class Game {
     this.ui.setTools([
       { id: 'hand', icon: 'hand', label: 'Look' },
       { id: 'track', icon: 'track', label: 'Track' },
+      { id: 'station', icon: 'station', label: 'Station' },
       { id: 'erase', icon: 'erase', label: 'Remove' },
       { id: 'undo', icon: 'undo', label: 'Undo', action: true },
     ]);
@@ -96,10 +102,11 @@ export class Game {
       if (!this.builder.undo()) this.ui.toast('Nothing to undo');
       return;
     }
-    if ((id === 'track' || id === 'erase') && this.view.scale < 1) {
+    if ((id === 'track' || id === 'erase' || id === 'station') && this.view.scale < 1) {
       // building happens up close: zoom in where the player is looking
       this.view.zoomTo = { s: 2, sx: innerWidth / 2, sy: innerHeight / 2 };
     }
+    if (id === 'station' && this.tool !== 'station') this.ui.toast('Tap a straight stretch of track to build a station');
     if (id === 'track' && this.tool !== 'track' && !this._trackHint) {
       this._trackHint = true;
       this.ui.toast('Draw with one finger to lay track · two fingers move the map');
@@ -110,8 +117,18 @@ export class Game {
 
   onTap(wx, wy) {
     const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
+    if (this.tool === 'station' && this.view.scale >= 1) {
+      const plan = this.stations.plan(tx, ty);
+      if (plan.why) { this.ui.toast(plan.why); return; }
+      const st = this.stations.add(plan);
+      const town = plan.town;
+      this.ui.toast(`${st.name} station opened${town ? ` · serving ${town.name}, ${town.kind} of ${town.pop.toLocaleString()}` : ''}`);
+      return;
+    }
     if (this.tool === 'erase' && this.view.scale >= 1) {
       if (!this.world.inside(tx, ty)) return;
+      const st = this.stations.stationAt(ty * W + tx);
+      if (st && st.sideTiles.includes(ty * W + tx)) { this.stations.remove(st); this.ui.toast(`${st.name} station closed`); return; }
       this.builder.mode = 'erase';
       this.track.begin();
       this.track.clear(ty * W + tx);
@@ -134,7 +151,17 @@ export class Game {
     if (!w.inside(tx, ty)) return 'Open sea';
     const i = ty * W + tx, t = w.tiles[i], m = w.metres(tx, ty);
     const o = w.objectAt(tx, ty);
-    const NAMES = { oak: 'Oak tree', pine: 'Scots pine', maple: 'Maple', birch: 'Silver birch', cherry: 'Wild cherry', apple: 'Apple tree', bush: 'Hazel bush', rock: 'Rock', boulder: 'Glacial boulder', driftwood: 'Driftwood', shell: 'Seashell', stump: 'Old stump' };
+    const NAMES = { fence: 'Field fence', haystack: 'Haystack', oak: 'Oak tree', pine: 'Scots pine', maple: 'Maple', birch: 'Silver birch', cherry: 'Wild cherry', apple: 'Apple tree', bush: 'Hazel bush', rock: 'Rock', boulder: 'Glacial boulder', driftwood: 'Driftwood', shell: 'Seashell', stump: 'Old stump' };
+    const st = this.stations.stationAt(i);
+    if (st) {
+      const town = w.towns[st.townId];
+      return `${st.name} station${town ? ` · serves ${town.name}, ${town.kind} of ${town.pop.toLocaleString()}` : ' · a quiet country halt'}`;
+    }
+    for (const tw of w.towns) if (Math.hypot(tw.x - tx, tw.y - ty) <= tw.R) {
+      const o2 = w.objectAt(tx, ty);
+      const what = o2 ? { cottage: 'Cottage', townhouse: 'Townhouse', shop: 'Shop', church: 'Church', hall: 'Town hall', barn: 'Barn', stall: 'Market stall', well: 'Village well', lamp: 'Street lamp' }[o2.kind] : null;
+      return `${what ? what + ' · ' : ''}${tw.name} · ${tw.kind} of ${tw.pop.toLocaleString()} · ${m} m`;
+    }
     if (this.track.has(i)) {
       const where = this.track.isTunnel(i) ? `Railway tunnel · under a ${m.toLocaleString()} m mountainside` : this.track.isBridge(i) ? `Railway bridge · water ${-m} m deep` : `Railway · ${m} m above sea level`;
       return where;
@@ -146,7 +173,7 @@ export class Game {
   }
 
   persist() {
-    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared] });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize() });
   }
 
   frame(now) {
@@ -174,6 +201,7 @@ export class Game {
     v.apply();
     ctx.imageSmoothingEnabled = false;
     this.renderer.draw(v, this.time, this.season);
+    drawLabels(this, ctx);
     requestAnimationFrame((t) => this.frame(t));
   }
 }
