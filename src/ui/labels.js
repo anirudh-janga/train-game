@@ -36,7 +36,9 @@ export function drawLabels(game, ctx) {
   }
   if (s >= 1 / 2) {
     for (const st of game.stations.list) {
-      const wx = st.x * TILE + 8, wy = (st.y + 1.6) * TILE;
+      // the plate goes on the far side of the rails from the building
+      const below = st.vertical || st.side < 0;
+      const wx = st.x * TILE + 8 + (st.vertical ? -st.side * 2.5 * TILE : 0), wy = (st.y + (below ? 1.6 : -0.6)) * TILE;
       if (wx < a.x || wx > b.x || wy < a.y || wy > b.y) continue;
       const sc = v.toScreen(wx, wy);
       plate(ctx, st.name, sc.x * dpr, sc.y * dpr + base * 1.6, base, 'station');

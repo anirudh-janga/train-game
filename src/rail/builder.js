@@ -22,7 +22,8 @@ export class Builder {
     if (w.tiles[i] === T.DEEP || (w.ocean[i] && w.depth[i] > 3)) { this.why = 'Too deep to bridge here: the sea floor drops away. Try a narrower strait'; return false; }
     const k = KINDS[w.objKind[i]];
     if (k && BUILT.has(k)) { this.why = 'Buildings are in the way: go round them, or along a street'; return false; }
-    if (this.game.stations?.at[i]) { this.why = 'A station platform is in the way'; return false; }
+    if (this.game.stations?.at[i]) { this.why = 'A station is in the way'; return false; }
+    if (this.game.stations?.onRails(i)) { this.why = 'Those are a station’s rails: build around it, or remove the station first'; return false; }
     return true;
   }
 
@@ -75,6 +76,9 @@ export class Builder {
   }
 
   clearObject(x, y) {
+    if (!this.world.inside(x, y)) return;
+    const k = KINDS[this.world.objKind[y * W + x]];
+    if ((k && BUILT.has(k)) || this.game.stations?.at[y * W + x]) return; // never demolish buildings
     const o = this.world.removeAt(x, y);
     if (o) { this.removed.push(o); this.game.cleared.add(y * W + x); }
   }

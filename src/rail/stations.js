@@ -38,15 +38,34 @@ export class Stations {
     const sides = vertical ? [[1, 0], [-1, 0]] : [[0, -1], [0, 1]];
     if (town) sides.sort((a, b) => Math.hypot(tx + a[0] - town.x, ty + a[1] - town.y) - Math.hypot(tx + b[0] - town.x, ty + b[1] - town.y));
     for (const [sx, sy] of sides) {
-      let ok = true;
-      for (const [dx, dy] of along) {
-        const x = tx + dx + sx, y = ty + dy + sy, j = y * W + x;
-        const k = KINDS[w.objKind[j]];
-        if (!w.inside(x, y) || isWater(w.tiles[j]) || w.tiles[j] === T.STONE || tr.has(j) || this.at[j] || (k && BUILT.has(k))) { ok = false; break; }
-      }
+      const foot = this.footprint(tx, ty, vertical, vertical ? sx : sy);
+      const ok = foot.every(([x, y]) => {
+        const j = y * W + x, k = KINDS[w.objKind[j]];
+        return w.inside(x, y) && !isWater(w.tiles[j]) && w.tiles[j] !== T.STONE && !tr.has(j) && !this.at[j] && !(k && BUILT.has(k));
+      });
       if (ok) return { x: tx, y: ty, vertical, side: vertical ? sx : sy, town };
     }
     return { why: 'No room beside the line for a platform (houses, water or other track)' };
+  }
+
+  // Tiles a station occupies beside its rails: the platform row, then the
+  // building's plot behind it.
+  footprint(x, y, vertical, side) {
+    const out = [];
+    for (let a = -1; a <= 1; a++) {
+      if (vertical) { out.push([x + side, y + a]); for (let b = 2; b <= 4; b++) out.push([x + side * b, y + a]); }
+      else {
+        // south of the line the building's height rises toward the rails, so
+        // its plot is two rows deep
+        out.push([x + a, y + side]); out.push([x + a, y + side * 2]);
+        if (side > 0) out.push([x + a, y + 3]);
+      }
+    }
+    return out;
+  }
+
+  onRails(i) {
+    return this.list.some((s) => s.tiles.includes(i));
   }
 
   nearestTown(x, y) {
@@ -63,13 +82,14 @@ export class Stations {
     const id = this.list.length ? Math.max(...this.list.map((s) => s.id)) + 1 : 1;
     const along = vertical ? [[0, -1], [0, 0], [0, 1]] : [[-1, 0], [0, 0], [1, 0]];
     const tiles = along.map(([dx, dy]) => (y + dy) * W + x + dx);
-    const sideTiles = along.map(([dx, dy]) => (y + dy + (vertical ? 0 : side)) * W + x + dx + (vertical ? side : 0));
+    const sideTiles = this.footprint(x, y, vertical, side).map(([fx, fy]) => fy * W + fx);
+    const removed = [];
     for (const j of sideTiles) {
-      if (this.world.objKind[j]) { this.world.removeAt(j % W, (j / W) | 0); this.game.cleared.add(j); }
+      if (this.world.objKind[j]) { removed.push(this.world.removeAt(j % W, (j / W) | 0)); this.game.cleared.add(j); }
       this.at[j] = id;
     }
     const style = town ? (town.kind === 'city' ? 'grand' : town.kind === 'town' ? 'station' : 'halt') : 'halt';
-    const s = { id, x, y, vertical, side, tiles, sideTiles, style, townId: town ? town.id : -1, name: this.nameFor(x, y, town) };
+    const s = { id, x, y, vertical, side, tiles, sideTiles, removed, style, townId: town ? town.id : -1, name: this.nameFor(x, y, town) };
     this.list.push(s);
     if (!quiet) this.game.dirty = true;
     return s;
@@ -93,6 +113,8 @@ export class Stations {
 
   remove(s) {
     for (const j of s.sideTiles) this.at[j] = 0;
+    // the trees and lamps cleared for it come back
+    for (const o of s.removed || []) { this.world.place(o.kind, o.x, o.y, o.variant); this.game.cleared.delete(o.y * W + o.x); }
     this.list = this.list.filter((q) => q !== s);
     this.game.dirty = true;
   }
@@ -105,7 +127,7 @@ export class Stations {
   validate() {
     for (const s of [...this.list]) {
       const p = s.vertical ? NS : EW;
-      if (s.tiles.some((j) => this.track.pairs[j] !== p)) this.remove(s);
+      if (s.tiles.some((j) => this.track.pairs[j] !== p)) { this.remove(s); this.game.ui?.toast(`${s.name} station closed: its track was removed`); }
     }
   }
 
@@ -130,14 +152,11 @@ export class Stations {
       const spr = stationSprite(s.style, season);
       let bx, by;
       if (s.vertical) {
-        bx = (s.x + s.side) * TILE + 8 + s.side * (spr.pix.w / 2 - 6);
-        by = s.y * TILE + 12;
-      } else if (s.side < 0) {
-        bx = s.x * TILE + 8;
-        by = (s.y - 1) * TILE + TILE - 9; // building just behind the platform
+        bx = (s.x + s.side * 3) * TILE + 8;
+        by = (s.y + 1) * TILE + 12;
       } else {
         bx = s.x * TILE + 8;
-        by = (s.y + 1) * TILE + TILE + 2;
+        by = (s.y + (s.side > 0 ? 3 : -2)) * TILE + TILE - 1; // on its plot behind the platform
       }
       list.push({ y: by, draw: (ctx) => ctx.drawImage(spr.canvas, bx - spr.ax, by - spr.ay) });
     }

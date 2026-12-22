@@ -42,12 +42,12 @@ export class Game {
     this.renderer = new WorldRenderer(this.world, this.ground);
     // trees cleared for track stay cleared (the world itself regenerates)
     this.cleared = new Set(this.save?.cleared || []);
-    for (const i of this.cleared) if (i >= 0 && i < W * H) this.world.objKind[i] = 0;
     this.track = new Track(this.world);
     if (this.save?.track) this.track.load(this.save.track);
     this.builder = new Builder(this);
     this.stations = new Stations(this);
-    this.stations.load(this.save?.stations);
+    this.stations.load(this.save?.stations); // before clearing, so closing one can restore its plot
+    for (const i of this.cleared) if (i >= 0 && i < W * H) this.world.objKind[i] = 0;
     this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
     this.renderer.extra = [{ collect: (list, vis) => this.stations.collect(list, vis, this.season) }];
     this.renderer.mapLayers = [(ctx) => { this.builder.drawMap(ctx); this.stations.drawMap(ctx); }];
@@ -151,24 +151,24 @@ export class Game {
     if (!w.inside(tx, ty)) return 'Open sea';
     const i = ty * W + tx, t = w.tiles[i], m = w.metres(tx, ty);
     const o = w.objectAt(tx, ty);
-    const NAMES = { fence: 'Field fence', haystack: 'Haystack', oak: 'Oak tree', pine: 'Scots pine', maple: 'Maple', birch: 'Silver birch', cherry: 'Wild cherry', apple: 'Apple tree', bush: 'Hazel bush', rock: 'Rock', boulder: 'Glacial boulder', driftwood: 'Driftwood', shell: 'Seashell', stump: 'Old stump' };
+    const NAMES = { cottage: 'Cottage', townhouse: 'Townhouse', shop: 'Shop', church: 'Church', hall: 'Town hall', barn: 'Barn', stall: 'Market stall', well: 'Village well', lamp: 'Street lamp', fence: 'Field fence', haystack: 'Haystack', oak: 'Oak tree', pine: 'Scots pine', maple: 'Maple', birch: 'Silver birch', cherry: 'Wild cherry', apple: 'Apple tree', bush: 'Hazel bush', rock: 'Rock', boulder: 'Glacial boulder', driftwood: 'Driftwood', shell: 'Seashell', stump: 'Old stump' };
     const st = this.stations.stationAt(i);
     if (st) {
       const town = w.towns[st.townId];
       return `${st.name} station${town ? ` · serves ${town.name}, ${town.kind} of ${town.pop.toLocaleString()}` : ' · a quiet country halt'}`;
     }
-    for (const tw of w.towns) if (Math.hypot(tw.x - tx, tw.y - ty) <= tw.R) {
-      const o2 = w.objectAt(tx, ty);
-      const what = o2 ? { cottage: 'Cottage', townhouse: 'Townhouse', shop: 'Shop', church: 'Church', hall: 'Town hall', barn: 'Barn', stall: 'Market stall', well: 'Village well', lamp: 'Street lamp' }[o2.kind] : null;
-      return `${what ? what + ' · ' : ''}${tw.name} · ${tw.kind} of ${tw.pop.toLocaleString()} · ${m} m`;
-    }
     if (this.track.has(i)) {
-      const where = this.track.isTunnel(i) ? `Railway tunnel · under a ${m.toLocaleString()} m mountainside` : this.track.isBridge(i) ? `Railway bridge · water ${-m} m deep` : `Railway · ${m} m above sea level`;
+      const near = w.towns.find((tw) => Math.hypot(tw.x - tx, tw.y - ty) <= tw.R + 2);
+      const where = (near ? near.name + ' · ' : '') + (this.track.isTunnel(i) ? `Railway tunnel · under a ${m.toLocaleString()} m mountainside` : this.track.isBridge(i) ? `Railway bridge · water ${-m} m deep` : `Railway · ${m} m above sea level`);
       return where;
+    }
+    for (const tw of w.towns) if (Math.hypot(tw.x - tx, tw.y - ty) <= tw.R) {
+      const what = o ? NAMES[o.kind] : t === T.DIRT ? 'Street' : null;
+      return `${what ? what + ' · ' : ''}${tw.name} · ${tw.kind} of ${tw.pop.toLocaleString()} · ${m} m`;
     }
     if (t === T.DEEP || (t === T.WATER && w.ocean[i])) return `Sea · ${-m} m deep`;
     if (t === T.WATER) return `${w.depth[i] <= 2 ? 'River or lake shallows' : 'Lake'} · ${-m} m deep`;
-    const land = { [T.SAND]: 'Beach', [T.STONE]: m > 2400 ? 'Snowy summit' : 'Mountainside', [T.FOREST]: 'Woodland', [T.MEADOW]: 'Wildflower meadow', [T.GRASS]: 'Grassland' }[t] || 'Land';
+    const land = { [T.SAND]: 'Beach', [T.STONE]: m > 2400 ? 'Snowy summit' : 'Mountainside', [T.FOREST]: 'Woodland', [T.MEADOW]: 'Wildflower meadow', [T.GRASS]: 'Grassland', [T.DIRT]: 'Country road', [T.FIELD]: 'Farmland' }[t] || 'Land';
     return `${o ? NAMES[o.kind] + ' · ' : ''}${land} · ${m.toLocaleString()} m`;
   }
 
