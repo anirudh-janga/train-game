@@ -53,6 +53,21 @@ export class Requests {
     return out;
   }
 
+  count(kind) {
+    const tr = this.game.track;
+    let n = 0;
+    for (const i of tr.tiles) if (kind === 'bridge' ? tr.isBridge(i) : tr.isTunnel(i)) n++;
+    return n;
+  }
+
+  decorNear(s) {
+    let n = 0;
+    for (const i of this.game.decorate.decor.keys()) if (Math.hypot((i % W) - s.x, ((i / W) | 0) - s.y) <= 7) n++;
+    return n;
+  }
+
+  linkKey(a, b) { return 'link:' + Math.min(a, b) + '-' + Math.max(a, b); }
+
   make() {
     const g = this.game, have = new Set(this.active.map((r) => r.type));
     const opts = [];
@@ -71,11 +86,20 @@ export class Requests {
     let r;
     if (type === 'firstline') {
       const taken = new Set(this.active.filter((q) => q.type === 'firstline').map((q) => q.town));
+      for (const st of g.stations.list) taken.add(st.townId);
       const a = this.nearTowns(4).find((t) => !taken.has(t.id));
       if (!a) return null;
       r = { type, town: a.id, text: `${a.name} would love a railway: build a station there and run a train to it`, reward: 60 };
     } else if (type === 'connect') {
-      const [a, b] = this.nearTowns(2);
+      let a, b;
+      for (let k = 0; k < 8; k++) {
+        [a, b] = this.nearTowns(2);
+        if (!a || !b) return null;
+        const key = this.linkKey(a.id, b.id);
+        const dup = this.active.some((q) => q.type === 'connect' && this.linkKey(q.a, q.b) === key);
+        if (!dup && !this.flags.has(key)) break;
+        a = b = null;
+      }
       if (!a || !b) return null;
       const d = Math.round(Math.hypot(a.x - b.x, a.y - b.y));
       r = { type, a: a.id, b: b.id, text: `Connect ${a.name} and ${b.name}: run a train between their stations`, reward: 60 + Math.round(d * 0.8) };
@@ -86,18 +110,20 @@ export class Requests {
       r = { type, to: to.id, text: `${to.name} market wants produce: bring a goods wagon from a village or farm`, reward: 120 };
     } else if (type === 'garden') {
       const s = g.stations.list[Math.floor(this.rand() * g.stations.list.length)];
-      r = { type, station: s.id, n: 8, text: `Make ${s.name} station lovely: 8 flowers, trees or ornaments nearby`, reward: 70 };
+      r = { type, station: s.id, n: 8, base: this.decorNear(s), text: `Make ${s.name} station lovely: 8 flowers, trees or ornaments nearby`, reward: 70 };
     } else if (type === 'long') {
       r = { type, n: 120, text: 'A grand journey: a train travelling 120 tiles between two stops', reward: 140 };
     } else if (type === 'bridge') {
-      r = { type, text: 'Bridge a river or lake', reward: 50 };
+      r = { type, base: this.count('bridge'), text: 'Bridge a river or lake', reward: 50 };
     } else if (type === 'tunnel') {
-      r = { type, text: 'Dig a railway tunnel through a mountain', reward: 80 };
+      r = { type, base: this.count('tunnel'), text: 'Dig a railway tunnel through a mountain', reward: 80 };
     } else if (type === 'fleet') {
       const n = g.trains.list.length + 1;
       r = { type, n, text: `Run ${n} trains at once`, reward: 60 + n * 15 };
     } else if (type === 'visit') {
-      const big = g.world.towns.filter((t) => t.kind === 'city');
+      const served = new Set(g.stations.list.map((q) => q.townId));
+      const big = g.world.towns.filter((t) => t.kind === 'city' && !served.has(t.id) && !this.active.some((q) => q.type === 'visit' && q.town === t.id));
+      if (!big.length) return null;
       const c = big[Math.floor(this.rand() * big.length)];
       r = { type, town: c.id, text: `The city of ${c.name} awaits: open a station there`, reward: 150 };
     }
@@ -118,6 +144,7 @@ export class Requests {
   onArrive(t, st, from) {
     const towns = this.game.world.towns;
     this.flags.add('first-line');
+    if (from && from.townId >= 0 && st.townId >= 0 && from.townId !== st.townId) this.flags.add(this.linkKey(from.townId, st.townId));
     for (const r of [...this.active]) {
       if (r.type === 'firstline' && st.townId === r.town) this.complete(r);
       if (r.type === 'connect' && from && ((st.townId === r.a && from.townId === r.b) || (st.townId === r.b && from.townId === r.a))) this.complete(r);
@@ -135,15 +162,14 @@ export class Requests {
     const g = this.game, tr = g.track;
     this.fill();
     for (const r of [...this.active]) {
-      if (r.type === 'bridge' && [...tr.tiles].some((i) => tr.isBridge(i))) { this.flags.add('bridge'); this.complete(r); }
-      if (r.type === 'tunnel' && [...tr.tiles].some((i) => tr.isTunnel(i))) { this.flags.add('tunnel'); this.complete(r); }
+      if (r.type === 'bridge' && this.count('bridge') > (r.base || 0)) { this.flags.add('bridge'); this.complete(r); }
+      if (r.type === 'tunnel' && this.count('tunnel') > (r.base || 0)) { this.flags.add('tunnel'); this.complete(r); }
       if (r.type === 'fleet' && g.trains.list.length >= r.n) this.complete(r);
       if (r.type === 'visit' && g.stations.list.some((s) => s.townId === r.town)) this.complete(r);
       if (r.type === 'garden') {
         const s = g.stations.list.find((q) => q.id === r.station);
         if (!s) { this.active = this.active.filter((q) => q !== r); continue; }
-        let n = 0;
-        for (const i of g.decorate.decor.keys()) if (Math.hypot((i % W) - s.x, ((i / W) | 0) - s.y) <= 7) n++;
+        const n = Math.max(0, this.decorNear(s) - (r.base || 0));
         r.have = n;
         if (n >= r.n) this.complete(r);
       }
