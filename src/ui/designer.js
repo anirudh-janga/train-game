@@ -121,7 +121,9 @@ export function trainCard(game, t) {
   const root = el('div', 'designer');
   const render = () => {
     root.innerHTML = '';
-    root.append(el('h2', '', t.name));
+    const h = el('h2');
+    h.textContent = t.name; // typed by the player: never parsed as HTML
+    root.append(h);
     const pv = el('div', 'preview-wrap');
     pv.append(preview({ engine: t.engine, paint: t.paint, cars: t.carTypes }, t.cargo));
     root.append(pv);

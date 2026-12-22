@@ -54,6 +54,7 @@ export class Game {
     this.trains = new Trains(this);
     this.owned = new Set(['tank', ...(this.save?.owned || [])]);
     this.trains.load(this.save?.trains);
+    this.lostTrains = this.trains.lost;
     this.renderer.extra = [
       { collect: (list, vis) => this.stations.collect(list, vis, this.season) },
       { collect: (list, vis) => this.trains.collect(list, vis, this.season) },
@@ -77,6 +78,7 @@ export class Game {
       { id: 'undo', icon: 'undo', label: 'Undo', action: true },
     ]);
     this.setTool('hand');
+    if (this.lostTrains?.length) setTimeout(() => this.ui.toast(`${this.lostTrains.join(', ')} couldn’t find room on the line and went back to the shed`, 4000), 1500);
 
     this.input = new Input(this.canvas, this.view, {
       wantsDrag: () => (this.tool === 'track' || this.tool === 'erase') && this.view.scale >= 1,

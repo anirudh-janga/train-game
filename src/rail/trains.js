@@ -180,50 +180,58 @@ export class Trains {
     this._dirty = true;
   }
 
+  // Segments the train actually stands on, newest last.
+  under(t) {
+    const L = this.length(t.cars);
+    let k = t.trail.length - 1, d = t.s;
+    while (k > 0 && d < L) { k--; d += segLen(t.trail[k]); }
+    return t.trail.slice(k);
+  }
+
   revalidate() {
     for (const t of [...this.list]) {
-      // the part of the trail under the train must still exist
-      const L = this.length(t.cars);
-      let d = -t.s, ok = true;
-      for (let k = t.trail.length - 1; k >= 0 && d < L; k--) {
-        if (!this.valid(t.trail[k])) { ok = false; break; }
-        d += segLen(t.trail[k]);
-      }
-      if (!ok) {
+      if (!this.under(t).every((q) => this.valid(q))) {
         this.remove(t);
         this.game.ui.toast(`${t.name} was lifted off the line: its track was taken up`);
         continue;
       }
-      t.route = t.route.filter(() => false);
+      // keep moving the way it was going; replan a little later
+      t.route = [];
       t.stopSeg = null;
-      t.target = -1;
-      if (t.state === 'run') this.plan(t);
+      t.needPlan = true;
     }
   }
 
+  // Stations were built or closed: every train looks again.
+  stationsChanged() {
+    for (const t of this.list) t.needPlan = true;
+  }
+
   // ---- routing ----
-  // Breadth-first search over (tile, exit edge) states, allowing a reversal at
-  // buffer stops. Finds the nearest station tile of any station in `goals`
-  // (a Set of tile indices) from segment `s`.
-  search(s, goals, limit = 60000) {
+  // One breadth-first search over (tile, exit edge) states from the head,
+  // allowing reversals at buffer stops, that finds the first way into every
+  // station it can reach. Returns Map station id -> path of segments.
+  search(start, limit = 30000) {
     const key = (q) => q.i * 5 + (q.to + 1);
+    const tileSt = new Map();
+    for (const st of this.game.stations.list) for (const i of st.tiles) tileSt.set(i, st.id);
     const seen = new Map();
-    const start = s;
     seen.set(key(start), null);
+    const found = new Map();
     let frontier = [start], n = 0;
-    while (frontier.length && n < limit) {
+    while (frontier.length && n < limit && found.size < tileSt.size) {
       const nf = [];
       for (const q of frontier) {
         n++;
-        if (q !== start && goals.has(q.i)) {
+        const sid = q !== start ? tileSt.get(q.i) : undefined;
+        if (sid !== undefined && !found.has(sid)) {
           const path = [];
           for (let c = q; c && c !== start; c = seen.get(key(c))) path.push(c);
-          return path.reverse();
+          found.set(sid, path.reverse());
         }
         const outs = [];
-        if (q.to < 0) {
-          outs.push({ i: q.i, from: -1, to: q.from, rev: true });
-        } else {
+        if (q.to < 0) outs.push({ i: q.i, from: -1, to: q.from, rev: true });
+        else {
           const x = (q.i % W) + DX[q.to], y = ((q.i / W) | 0) + DY[q.to];
           if (x < 0 || y < 0 || x >= W || y >= H) continue;
           const j = y * W + x, e = opp(q.to);
@@ -239,7 +247,7 @@ export class Trains {
       }
       frontier = nf;
     }
-    return null;
+    return found;
   }
 
   // Choose where to go next: the reachable station visited least recently.
@@ -247,42 +255,32 @@ export class Trains {
     const st = this.game.stations.list;
     t.route = [];
     t.stopSeg = null;
-    if (!st.length) return;
-    const head = t.trail[t.trail.length - 1];
-    const order = st
-      .filter((s) => s.id !== t.lastStop || st.length === 1)
-      .sort((a, b) => (t.visits[a.id] || 0) - (t.visits[b.id] || 0));
-    // try the least recently visited first, then the others
-    const tried = [];
-    for (const s of order) {
-      if (tried.length > 6) break;
-      tried.push(s);
-      const path = this.search(head, new Set(s.tiles));
-      if (!path) continue;
-      // cut at the first reversal: the train reverses there and plans again
-      const r = path.findIndex((q) => q.rev);
-      if (r >= 0) {
-        t.route = path.slice(0, r);
-        t.reverseAtEnd = true;
-        t.target = s.id;
-        return;
-      }
-      // run on through the platform to its far end
-      let last = path[path.length - 1];
-      let route = path;
-      for (let k = 0; k < 2; k++) {
-        const n = this.next(last);
-        if (!n || !s.tiles.includes(n.i)) break;
-        route = route.concat([n]);
-        last = n;
-      }
-      t.route = route;
-      t.stopSeg = route[route.length - 1];
-      t.reverseAtEnd = false;
-      t.target = s.id;
-      return;
-    }
+    t.needPlan = false;
     t.target = -1;
+    if (!st.length) return;
+    const found = this.search(t.trail[t.trail.length - 1]);
+    let best = null;
+    for (const s of st) {
+      if (!found.has(s.id) || (s.id === t.lastStop && st.length > 1 && found.size > 1)) continue;
+      if (!best || (t.visits[s.id] || 0) < (t.visits[best.id] || 0)) best = s;
+    }
+    if (!best) return;
+    const path = found.get(best.id);
+    t.target = best.id;
+    // cut at the first reversal: the train reverses there and plans again
+    const r = path.findIndex((q) => q.rev);
+    if (r >= 0) { t.route = path.slice(0, r); return; }
+    // run on through the platform to its far end
+    let last = path[path.length - 1];
+    let route = path;
+    for (let k = 0; k < 2; k++) {
+      const n = this.next(last);
+      if (!n || !best.tiles.includes(n.i)) break;
+      route = route.concat([n]);
+      last = n;
+    }
+    t.route = route;
+    t.stopSeg = route[route.length - 1];
   }
 
   // ---- reversing ----
@@ -305,6 +303,12 @@ export class Trains {
   // ---- simulation ----
   update(dt) {
     if (this._dirty) { this._dirty = false; this.revalidate(); }
+    for (const s of this.game.stations.list) s.boarding = false;
+    // at most one route search per frame keeps drawing track smooth
+    this._wander = (this._wander || 0) + dt;
+    if (this._wander > 5) { this._wander = 0; for (const t of this.list) if (t.target < 0) t.needPlan = true; }
+    const due = this.list.find((t) => t.needPlan && t.state === 'run');
+    if (due) this.plan(due);
     for (const t of this.list) this.step(t, dt);
     for (const p of this.puffs) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz *= 0.98; }
     if (this.puffs.length && this.puffs[0].life <= 0) this.puffs = this.puffs.filter((p) => p.life > 0);
@@ -324,7 +328,6 @@ export class Trains {
       const st = this.game.stations.list.find((s) => s.id === t.lastStop);
       if (st) { st.boarding = true; if (st.waiting > 0 && t.dwell < DWELL - 1 && (t.board = (t.board || 0) + dt) > 0.45) { t.board = 0; st.waiting--; } }
       if (t.dwell <= 0) {
-        if (st) st.boarding = false;
         t.state = 'run';
         // a terminus? leave the way we came
         this.plan(t);
@@ -592,7 +595,7 @@ export class Trains {
   serialize() {
     return this.list.map((t) => ({
       name: t.name, engine: t.engine, paint: t.paint, cars: t.carTypes, cargo: t.cargo, earned: t.earned,
-      trail: t.trail.flatMap((q) => [q.i, q.from, q.to]), s: t.s, flipped: t.flipped,
+      trail: this.under(t).flatMap((q) => [q.i, q.from, q.to]), s: t.s, flipped: t.flipped,
     }));
   }
 
@@ -617,6 +620,7 @@ export class Trains {
         } else if (trail.length) {
           t = this.place(trail[trail.length - 1].i, spec);
           if (t && !t.why) t.earned = o.earned || 0;
+          else this.lost = (this.lost || []).concat(o.name);
         }
       } catch (e) { /* skip a damaged train */ }
     }
