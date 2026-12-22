@@ -64,11 +64,11 @@ export class UI {
     for (const [k, b] of Object.entries(this.slots)) b.classList.toggle('active', k === id);
   }
 
-  setClock(season, day, hh, mm) {
+  setClock(season, day, hh, mm, year) {
     const name = season[0].toUpperCase() + season.slice(1);
     const pm = hh >= 12;
     const h12 = ((hh + 11) % 12) + 1;
-    const txt = `<div class="day">${name} ${day} <span class="season-icon">${SEASON_ICON[season]}</span></div><div>${h12}:${String(mm).padStart(2, '0')} ${pm ? 'pm' : 'am'}</div>`;
+    const txt = `<div class="day">${name} ${day} <span class="season-icon">${SEASON_ICON[season]}</span></div><div>${h12}:${String(mm).padStart(2, '0')} ${pm ? 'pm' : 'am'}${year ? ` · ${year}` : ''}</div>`;
     if (txt !== this._clock) { this._clock = txt; this.clock.innerHTML = txt; }
   }
 
@@ -86,6 +86,7 @@ export class UI {
 
   // A newspaper headline that unfolds at the top of the screen.
   headline(title, text, ms = 5200) {
+    this.onHeadline?.(title, text);
     if (!this.paper) {
       this.paper = el('div', 'gazette frame');
       this.root.append(this.paper);

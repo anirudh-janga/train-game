@@ -22,6 +22,7 @@ import { settingsPanel } from './ui/settingspanel.js';
 import { Requests } from './fun/requests.js';
 import { Festivals } from './fun/festivals.js';
 import { Cargo } from './fun/cargo.js';
+import { Gazette } from './fun/gazette.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -64,6 +65,7 @@ export class Game {
     for (const i of this.cleared) if (i >= 0 && i < W * H) this.world.objKind[i] = 0;
     this.decorate.loadDecor(this.save?.mine);
     this.cargo = new Cargo(this);
+    this.gazette = new Gazette(this);
     this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
     this.trains = new Trains(this);
     this.owned = new Set(['tank', ...(this.save?.owned || [])]);
@@ -251,7 +253,7 @@ export class Game {
       if (!this.world.inside(tx, ty) || !this.track.pairs[i]) { this.ui.toast('Tap on a railway line to put a train on it'); return; }
       const last = this.lastSpec || { engine: 'tank', paint: 'green', cars: ['coach', 'coach', 'guard'] };
       this.ui.showPanel(trainDesigner({
-        spec: { ...last, name: '' }, title: 'New train', cargo: this.trains.cargoFor(i), owned: this.owned, unlocked: (id) => this.requests.unlocked(id),
+        spec: { ...last, name: '' }, title: 'New train', cargo: this.trains.cargoFor(i), owned: this.owned, unlocked: (id) => this.requests.unlocked(id), arrives: (e) => this.gazette.arrives(e),
         coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
         onCancel: () => this.ui.showPanel(null),
         onDone: (spec, cost) => {
@@ -337,7 +339,7 @@ export class Game {
   editTrain(t) {
     this.ui.showPanel(trainDesigner({
       spec: { name: t.name, engine: t.engine, paint: t.paint, cars: t.carTypes }, title: 'Repaint & cars', editing: true,
-      cargo: t.cargo, owned: this.owned, unlocked: (id) => this.requests.unlocked(id), coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
+      cargo: t.cargo, owned: this.owned, unlocked: (id) => this.requests.unlocked(id), arrives: (e) => this.gazette.arrives(e), coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
       onCancel: () => this.ui.showPanel(trainCard(this, t)),
       onDone: (spec, cost) => {
                 // re-place the new consist where the old engine stands
@@ -359,7 +361,7 @@ export class Game {
   }
 
   persist() {
-    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize(), cargo: this.cargo.serialize() });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned], mine: this.decorate.serialize(), fun: this.requests.serialize(), cargo: this.cargo.serialize(), gazette: this.gazette.serialize() });
   }
 
   frame(now) {
@@ -377,13 +379,14 @@ export class Game {
       }
       // the clock shows the valley's hour (it may be set to always-day or night)
       const hr = this.life ? this.life.hour() : this.cal.hh + this.cal.mm / 60;
-      this.ui.setClock(this.cal.season, this.cal.day, Math.floor(hr) % 24, hr === this.cal.hh + this.cal.mm / 60 ? this.cal.mm : Math.round((hr % 1) * 60));
+      this.ui.setClock(this.cal.season, this.cal.day, Math.floor(hr) % 24, hr === this.cal.hh + this.cal.mm / 60 ? this.cal.mm : Math.round((hr % 1) * 60), this.gazette.year);
       this.ui.setCoins(this.coins);
     }
     const v = this.view;
     this.trains.update(dt);
     this.life.update(dt, v);
     this.requests.update(dt);
+    this.gazette.update(dt);
     if (this.follow) {
       if (!this.trains.list.includes(this.follow)) this.follow = null;
       else {

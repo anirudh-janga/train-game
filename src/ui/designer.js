@@ -59,14 +59,15 @@ export function trainDesigner(opts) {
     for (const e of ENGINES) {
       const d = carDef(e);
       const have = owned.has(e);
-      const afford = true; // resources are unlimited: prices only nibble at the purse
+      const later = have ? 0 : opts.arrives?.(e) || 0; // engines arrive with the eras
+      const afford = !later; // coins never block: prices only nibble at the purse
       const b = el('button', 'pbtn card' + (spec.engine === e ? ' on' : '') + (afford ? '' : ' locked'));
       const pic = el('div', 'pic');
       pic.append(preview({ engine: e, paint: d.paintDefault || spec.paint, cars: [] }, '', 2));
-      b.append(pic, el('div', 'cap', `${d.name}<small>${have ? 'yours' : d.price ? COIN + d.price : 'free'}</small>`));
+      b.append(pic, el('div', 'cap', `${d.name}<small>${later ? `arrives ${later}` : have ? 'yours' : d.price ? COIN + d.price : 'free'}</small>`));
       b.title = d.blurb;
       b.onclick = () => {
-        if (!afford) { opts.toast?.(`${d.name} costs ${d.price} coins: run your trains to earn more`); return; }
+        if (!afford) { opts.toast?.(`${d.name} arrives in ${later}: grow the railway (stations, trains, deliveries) to move the years on`); return; }
         spec.engine = e;
         if (d.paintDefault && !opts.editing) spec.paint = d.paintDefault;
         opts.toast?.(d.blurb);
