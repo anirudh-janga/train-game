@@ -391,6 +391,7 @@ export class Game {
     this.gazette.update(dt);
     this.manager.update(dt);
     this.growth.update(dt);
+    this.cargo.update(dt);
     this.relax.update(dt);
     if (this.follow) {
       if (!this.trains.list.includes(this.follow)) this.follow = null;
