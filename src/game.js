@@ -9,6 +9,8 @@ import { load, save } from './save.js';
 import { Track } from './rail/track.js';
 import { Builder } from './rail/builder.js';
 import { Stations } from './rail/stations.js';
+import { Trains } from './rail/trains.js';
+import { trainDesigner, trainCard } from './ui/designer.js';
 import { drawLabels } from './ui/labels.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
@@ -49,8 +51,14 @@ export class Game {
     this.stations.load(this.save?.stations); // before clearing, so closing one can restore its plot
     for (const i of this.cleared) if (i >= 0 && i < W * H) this.world.objKind[i] = 0;
     this.renderer.underlays = [(ctx, vis) => { this.builder.draw(ctx, vis, this.season); this.stations.drawFlat(ctx, vis, this.season); }];
-    this.renderer.extra = [{ collect: (list, vis) => this.stations.collect(list, vis, this.season) }];
-    this.renderer.mapLayers = [(ctx) => { this.builder.drawMap(ctx); this.stations.drawMap(ctx); }];
+    this.trains = new Trains(this);
+    this.owned = new Set(['tank', ...(this.save?.owned || [])]);
+    this.trains.load(this.save?.trains);
+    this.renderer.extra = [
+      { collect: (list, vis) => this.stations.collect(list, vis, this.season) },
+      { collect: (list, vis) => this.trains.collect(list, vis, this.season) },
+    ];
+    this.renderer.mapLayers = [(ctx) => { this.builder.drawMap(ctx); this.stations.drawMap(ctx); this.trains.drawMap(ctx); }];
     this.world.on((ev) => {
       if (ev.type === 'object') this.renderer.overviewDirty = true;
     });
@@ -64,6 +72,7 @@ export class Game {
       { id: 'hand', icon: 'hand', label: 'Look' },
       { id: 'track', icon: 'track', label: 'Track' },
       { id: 'station', icon: 'station', label: 'Station' },
+      { id: 'train', icon: 'train', label: 'Train' },
       { id: 'erase', icon: 'erase', label: 'Remove' },
       { id: 'undo', icon: 'undo', label: 'Undo', action: true },
     ]);
@@ -72,6 +81,7 @@ export class Game {
     this.input = new Input(this.canvas, this.view, {
       wantsDrag: () => (this.tool === 'track' || this.tool === 'erase') && this.view.scale >= 1,
       onTap: (x, y) => this.onTap(x, y),
+      onAnyTouch: () => { if (this.follow) { this.follow = null; } },
       onDragStart: (x, y) => this.builder.start(x, y, this.tool),
       onDragMove: (x, y) => this.builder.move(x, y),
       onDragEnd: () => this.builder.finish(),
@@ -102,11 +112,12 @@ export class Game {
       if (!this.builder.undo()) this.ui.toast('Nothing to undo');
       return;
     }
-    if ((id === 'track' || id === 'erase' || id === 'station') && this.view.scale < 1) {
+    if ((id === 'track' || id === 'erase' || id === 'station' || id === 'train') && this.view.scale < 1) {
       // building happens up close: zoom in where the player is looking
       this.view.zoomTo = { s: 2, sx: innerWidth / 2, sy: innerHeight / 2 };
     }
     if (id === 'station' && this.tool !== 'station') this.ui.toast('Tap a straight stretch of track to build a station');
+    if (id === 'train' && this.tool !== 'train') this.ui.toast('Tap the track where your new train should start');
     if (id === 'track' && this.tool !== 'track' && !this._trackHint) {
       this._trackHint = true;
       this.ui.toast('Draw with one finger to lay track · two fingers move the map');
@@ -117,6 +128,37 @@ export class Game {
 
   onTap(wx, wy) {
     const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
+    if (this.view.scale >= 1 && (this.tool === 'hand' || this.tool === 'erase')) {
+      const t = this.trains.trainAt(wx, wy);
+      if (t) {
+        if (this.tool === 'erase') { this.trains.remove(t); this.ui.toast(`${t.name} retired to the shed`); return; }
+        this.ui.showPanel(trainCard(this, t));
+        return;
+      }
+    }
+    if (this.tool === 'train' && this.view.scale >= 1) {
+      const i = ty * W + tx;
+      if (!this.world.inside(tx, ty) || !this.track.pairs[i]) { this.ui.toast('Tap on a railway line to put a train on it'); return; }
+      const last = this.lastSpec || { engine: 'tank', paint: 'green', cars: ['coach', 'coach', 'guard'] };
+      this.ui.showPanel(trainDesigner({
+        spec: { ...last, name: '' }, title: 'New train', cargo: this.trains.cargoFor(i), owned: this.owned,
+        coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
+        onCancel: () => this.ui.showPanel(null),
+        onDone: (spec, cost) => {
+          if (cost > this.coins) { this.ui.toast('Not enough coins for that engine yet'); return; }
+          const t = this.trains.place(i, spec);
+          if (t.why) { this.ui.toast(t.why, 3000); return; }
+          if (cost) { this.coins -= cost; this.owned.add(spec.engine); this.ui.setCoins(this.coins); }
+          this.lastSpec = { engine: spec.engine, paint: spec.paint, cars: spec.cars };
+          this.ui.showPanel(null);
+          this.setTool('hand');
+          const st = this.stations.list.find((s) => s.id === t.target);
+          this.ui.toast(`${t.name} is on the line${st ? ` · first stop ${st.name}` : this.stations.list.length ? '' : ' · build stations so it has somewhere to go'}`, 3500);
+          this.persist();
+        },
+      }));
+      return;
+    }
     if (this.tool === 'station' && this.view.scale >= 1) {
       const plan = this.stations.plan(tx, ty);
       if (plan.why) { this.ui.toast(plan.why); return; }
@@ -172,8 +214,34 @@ export class Game {
     return `${o ? NAMES[o.kind] + ' · ' : ''}${land} · ${m.toLocaleString()} m`;
   }
 
+  // Repaint a running train or change its cars (the engine can change too).
+  editTrain(t) {
+    this.ui.showPanel(trainDesigner({
+      spec: { name: t.name, engine: t.engine, paint: t.paint, cars: t.carTypes }, title: 'Repaint & cars', editing: true,
+      cargo: t.cargo, owned: this.owned, coins: () => this.coins, toast: (m) => this.ui.toast(m, 3000),
+      onCancel: () => this.ui.showPanel(trainCard(this, t)),
+      onDone: (spec, cost) => {
+        if (cost > this.coins) { this.ui.toast('Not enough coins for that engine yet'); return; }
+        // re-place the new consist where the old engine stands
+        const head = t.trail[t.trail.length - 1];
+        const idx = this.trains.list.indexOf(t);
+        this.trains.remove(t);
+        const n = this.trains.place(head.i, { ...spec, name: spec.name || t.name, cargo: t.cargo });
+        if (n.why) {
+          this.trains.list.splice(idx, 0, t); // put the old one back
+          this.ui.toast(n.why, 3000);
+          return;
+        }
+        n.earned = t.earned;
+        if (cost) { this.coins -= cost; this.owned.add(spec.engine); this.ui.setCoins(this.coins); }
+        this.ui.showPanel(trainCard(this, n));
+        this.persist();
+      },
+    }));
+  }
+
   persist() {
-    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize() });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared], stations: this.stations.serialize(), trains: this.trains.serialize(), owned: [...this.owned] });
   }
 
   frame(now) {
@@ -192,6 +260,17 @@ export class Game {
       this.ui.setCoins(this.coins);
     }
     const v = this.view;
+    this.trains.update(dt);
+    if (this.follow) {
+      if (!this.trains.list.includes(this.follow)) this.follow = null;
+      else {
+        const P = this.trains.along(this.follow, 30, {});
+        const k = 1 - Math.exp(-dt * 3);
+        v.cx += (P.x - v.cx) * k;
+        v.cy += (P.y - v.cy) * k;
+        v.clamp();
+      }
+    }
     v.step(dt);
     this.ground.work(this.ready ? 6 : 40);
     const ctx = v.ctx;
@@ -202,6 +281,7 @@ export class Game {
     ctx.imageSmoothingEnabled = false;
     this.renderer.draw(v, this.time, this.season);
     drawLabels(this, ctx);
+    this.trains.drawOverlay(ctx, v);
     requestAnimationFrame((t) => this.frame(t));
   }
 }

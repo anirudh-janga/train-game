@@ -150,3 +150,25 @@
 .pbtn:active { transform: translateY(2px); box-shadow: inset 0 calc(var(--px) * -1) 0 var(--wood3); }
 .pbtn.on { background: #f7d04a; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+
+/* --- train designer --- */
+.designer .name-input {
+  font: inherit; font-size: 20px; width: 100%; box-sizing: border-box;
+  padding: 6px 10px; border: var(--px) solid var(--wood0); background: #fff8e4; color: var(--ink);
+}
+.preview-wrap { overflow-x: auto; margin: 8px 0; padding: 6px; background: #cfe3a8; border: var(--px) solid var(--wood0); }
+.train-preview { display: block; image-rendering: pixelated; }
+.pbtn.card { display: flex; flex-direction: column; align-items: center; padding: 6px 8px; width: 74px; }
+.pbtn.card .pic { height: 44px; display: flex; align-items: center; overflow: hidden; }
+.pbtn.card .pic canvas { height: 44px; width: auto; }
+.pbtn.card .cap { font-size: 15px; line-height: 1.1; text-align: center; }
+.pbtn.card small { display: block; font-size: 13px; opacity: 0.75; }
+.pbtn.locked { filter: grayscale(0.8); opacity: 0.6; }
+.pbtn.small { font-size: 15px; padding: 5px 8px 7px; }
+.pbtn.chip { font-size: 15px; padding: 4px 8px 6px; background: #f4e2b4; }
+.pbtn:disabled { opacity: 0.45; }
+.swatch { width: 34px; height: 34px; border: var(--px) solid var(--wood0); cursor: pointer; touch-action: manipulation; }
+.swatch.on { outline: 3px solid #f7d04a; outline-offset: 1px; }
+.row.end { justify-content: flex-end; margin-top: 14px; }
+.muted { opacity: 0.65; }
+.panel { width: 400px; }
