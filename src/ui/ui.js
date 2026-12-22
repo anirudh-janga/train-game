@@ -84,6 +84,21 @@ export class UI {
     this._t = setTimeout(() => this.toastEl.classList.remove('show'), ms);
   }
 
+  // A newspaper headline that unfolds at the top of the screen.
+  headline(title, text, ms = 5200) {
+    if (!this.paper) {
+      this.paper = el('div', 'gazette frame');
+      this.root.append(this.paper);
+      this.paper.onclick = () => this.paper.classList.remove('show');
+    }
+    this.paper.innerHTML = `<div class="mast">The Valley Gazette</div><div class="head">${esc(title)}</div><div class="sub">${esc(text)}</div>`;
+    this.paper.classList.remove('show');
+    void this.paper.offsetWidth;
+    this.paper.classList.add('show');
+    clearTimeout(this._p);
+    this._p = setTimeout(() => this.paper.classList.remove('show'), ms);
+  }
+
   showPanel(node) {
     this.panel.innerHTML = '';
     if (node) { this.panel.append(node); this.panel.classList.remove('hidden'); }

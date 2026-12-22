@@ -139,6 +139,45 @@ export class Game {
     this.view.cy = best.y * TILE;
   }
 
+  // Golden spike: a line drawn into a town gets a station there, and once a
+  // line joins two stations a train sets off along it, with a headline.
+  onLineBuilt(path) {
+    const st = this.stations, made = [];
+    for (const end of [path, [...path].reverse()]) {
+      const e = end[0], ex = e % W, ey = (e / W) | 0;
+      const town = st.nearestTown(ex, ey);
+      if (!town || Math.hypot(town.x - ex, town.y - ey) > town.R + 8) continue;
+      if (st.list.some((s) => Math.hypot(s.x - ex, s.y - ey) < 12)) continue;
+      for (let k = 1; k < Math.min(14, end.length - 1); k++) {
+        const i = end[k], plan = st.plan(i % W, (i / W) | 0);
+        if (plan.why) continue;
+        const s = st.add(plan);
+        made.push(s);
+        break;
+      }
+    }
+    if (!made.length) return;
+    // the stations this line reaches (new ones and any already on it)
+    const ends = [];
+    for (const end of [path, [...path].reverse()]) {
+      const e = end[0];
+      const s = st.list.filter((q) => Math.hypot(q.x - (e % W), q.y - ((e / W) | 0)) < 16).sort((a, b) => Math.hypot(a.x - (e % W), a.y - ((e / W) | 0)) - Math.hypot(b.x - (e % W), b.y - ((e / W) | 0)))[0];
+      if (s) ends.push(s);
+    }
+    if (ends.length === 2 && ends[0] !== ends[1]) {
+      const mid = path[Math.floor(path.length / 2)];
+      const onLine = this.trains.list.some((t) => t.trail.some((sg) => path.includes(sg.i)));
+      if (!onLine) {
+        const t = this.trains.place(mid, { engine: 'tank', paint: ['green', 'red', 'blue', 'maroon'][this.trains.list.length % 4], cars: ['coach', 'coach', 'van'] });
+        if (t && !t.why) this.ui.headline('Golden spike!', `${ends[0].name} and ${ends[1].name} are joined by rail. ${t.name} makes the first run.`);
+        else this.ui.headline('A new line opens', `${ends[0].name} and ${ends[1].name} are joined by rail. Tap the line with the Train tool to send a train.`);
+      } else this.ui.headline('A new line opens', `${ends[0].name} and ${ends[1].name} are joined by rail.`);
+    } else {
+      this.ui.toast(`${made.map((s) => s.name).join(' and ')} station opened · draw a line to another town to run trains`, 3500);
+    }
+    this.persist();
+  }
+
   // Take up every railway: trains, stations and track. Decorations stay.
   clearAllTrack() {
     for (const t of [...this.trains.list]) this.trains.remove(t);
