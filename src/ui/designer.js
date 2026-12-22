@@ -1,5 +1,8 @@
-import { el } from './ui.js';
+import { el, esc } from './ui.js';
+import { icon } from './icons.js';
 import { ENGINES, CAR_TYPES, PAINTS, carDef, carSprite } from '../art/trainart.js';
+
+const COIN = `<span class="coin-i">${icon('coin', 1)}</span>`;
 
 const MAX_CARS = 8;
 
@@ -60,7 +63,7 @@ export function trainDesigner(opts) {
       const b = el('button', 'pbtn card' + (spec.engine === e ? ' on' : '') + (afford ? '' : ' locked'));
       const pic = el('div', 'pic');
       pic.append(preview({ engine: e, paint: d.paintDefault || spec.paint, cars: [] }, '', 2));
-      b.append(pic, el('div', 'cap', `${d.name}<small>${have ? 'yours' : d.price ? '🪙 ' + d.price : 'free'}</small>`));
+      b.append(pic, el('div', 'cap', `${d.name}<small>${have ? 'yours' : d.price ? COIN + d.price : 'free'}</small>`));
       b.title = d.blurb;
       b.onclick = () => {
         if (!afford) { opts.toast?.(`${d.name} costs ${d.price} coins: run your trains to earn more`); return; }
@@ -107,7 +110,7 @@ export function trainDesigner(opts) {
     const br = el('div', 'row end');
     const cancel = el('button', 'pbtn', 'Cancel');
     cancel.onclick = () => opts.onCancel();
-    const go = el('button', 'pbtn on', opts.editing ? (cost ? `Save · 🪙 ${cost}` : 'Save') : cost ? `Run it · 🪙 ${cost}` : 'Run it!');
+    const go = el('button', 'pbtn on', opts.editing ? (cost ? `Save · ${COIN}${cost}` : 'Save') : cost ? `Run it · ${COIN}${cost}` : 'Run it!');
     go.onclick = () => opts.onDone({ ...spec, cars: [...spec.cars] }, cost);
     br.append(cancel, go);
     root.append(br);
@@ -129,10 +132,10 @@ export function trainCard(game, t) {
     root.append(pv);
     const st = game.stations.list.find((s) => s.id === t.target);
     const at = game.stations.list.find((s) => s.id === t.lastStop);
-    const doing = t.state === 'dwell' && at ? `Standing at ${at.name}` : st ? `Heading for ${st.name}` : game.stations.list.length ? 'Wandering the line: no station it can reach' : 'Wandering the line: build stations to give it somewhere to go';
+    const doing = t.state === 'dwell' && at ? `Standing at ${esc(at.name)}` : st ? `Heading for ${esc(st.name)}` : game.stations.list.length ? 'Wandering the line: no station it can reach' : 'Wandering the line: build stations to give it somewhere to go';
     root.append(el('p', '', `${carDef(t.engine).name} engine · ${t.carTypes.length} car${t.carTypes.length === 1 ? '' : 's'}`));
     root.append(el('p', '', doing));
-    root.append(el('p', '', `Earned so far: 🪙 ${t.earned}`));
+    root.append(el('p', '', `Earned so far: ${COIN}${t.earned}`));
     const br = el('div', 'row');
     const follow = el('button', 'pbtn' + (game.follow === t ? ' on' : ''), game.follow === t ? 'Following' : 'Follow');
     follow.onclick = () => { game.follow = game.follow === t ? null : t; render(); };

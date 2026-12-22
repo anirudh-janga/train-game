@@ -1,6 +1,6 @@
 import { TILE, W, H, T, isWater, KINDS, BUILT } from '../world/world.js';
 import { PAIRS, pairBit } from './track.js';
-import { stationSprite, drawPlatform } from '../art/stationart.js';
+import { stationSprite, drawPlatform, drawFlowers, STYLES } from '../art/stationart.js';
 import { hash2 } from '../core/rng.js';
 import { C } from '../art/palette.js';
 
@@ -140,9 +140,11 @@ export class Stations {
       if (s.vertical) {
         const x = (s.x + s.side) * TILE + (s.side > 0 ? 0 : TILE - 9);
         drawPlatform(ctx, x, (s.y - 1) * TILE, TILE * 3, true, s.side > 0 ? 'left' : 'right', season);
+        if (s.flowers) drawFlowers(ctx, s.side > 0 ? x + 6 : x, (s.y - 1) * TILE, TILE * 3, true, season);
       } else {
         const y = (s.y + s.side) * TILE + (s.side > 0 ? 0 : TILE - 9);
         drawPlatform(ctx, (s.x - 1) * TILE, y, TILE * 3, false, s.side > 0 ? 'top' : 'bottom', season);
+        if (s.flowers) drawFlowers(ctx, (s.x - 1) * TILE, s.side > 0 ? y + 6 : y, TILE * 3, false, season);
       }
     }
   }
@@ -174,15 +176,18 @@ export class Stations {
   }
 
   serialize() {
-    return this.list.map((s) => [s.x, s.y, s.side]);
+    return this.list.map((s) => [s.x, s.y, s.side, s.name, s.style, s.flowers ? 1 : 0]);
   }
 
   load(arr) {
-    for (const [x, y, side] of arr || []) {
+    for (const [x, y, side, name, style, flowers] of arr || []) {
       const p = this.plan(x, y);
       if (p.why) continue;
       p.side = side;
-      this.add(p, true);
+      const s = this.add(p, true);
+      if (typeof name === 'string' && name.trim()) s.name = name.slice(0, 28);
+      if (style && STYLES[style]) s.style = style;
+      s.flowers = !!flowers;
     }
   }
 }
