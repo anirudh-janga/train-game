@@ -188,7 +188,8 @@ export class Cargo {
   // A train has stopped at station st.
   onArrive(t, st) {
     const g = this.game, town = g.world.towns[st.townId];
-    if (t.load && town && this.wants.get(town.id) === t.load) this.deliver(t, st, town);
+    // towns take any cargo from elsewhere; what they want pays far more
+    if (t.load && town && st.id !== t.loadFrom) this.deliver(t, st, town, this.wants.get(town.id) === t.load);
     if (!t.load) {
       const q = this.industryFor(st);
       if (q) {
@@ -200,29 +201,29 @@ export class Cargo {
     }
   }
 
-  deliver(t, st, town) {
+  deliver(t, st, town, wanted) {
     const g = this.game, from = g.stations.list.find((s) => s.id === t.loadFrom);
     const dist = from ? Math.hypot(from.x - st.x, from.y - st.y) : 20;
-    const reward = Math.round(40 + dist * 1.5);
     const type = t.load;
+    const reward = Math.round(wanted ? 40 + dist * 1.5 : 12 + dist * 0.5);
     g.coins += reward;
     t.earned += reward;
     g.ui.setCoins(g.coins);
-    this.pop(t, `${CARGO[type].name} delivered! +${reward}`);
+    this.pop(t, `${CARGO[type].name} ${wanted ? 'delivered!' : 'sold'} +${reward}`);
     t.load = null;
     t.cargo = 'empty';
     this.done++;
-    const house = this.grow(town);
-    const n = (this.wantCount ||= new Map()).get(town.id) || 0;
-    this.wantCount.set(town.id, n + 1);
-    this.wants.set(town.id, this.pickWant(town, this.done + n + 1));
+    // a wish granted grows the town at once; everyday trade every few loads
+    const count = (this.trade ||= new Map()).get(town.id) || 0;
+    this.trade.set(town.id, count + 1);
+    const house = wanted || (count + 1) % 4 === 0 ? this.grow(town) : false;
+    if (!wanted) { g.persist(); return; }
+    this.wants.set(town.id, this.pickWant(town, this.done + count + 1));
     g.audio?.fanfare?.();
     if (!this.firsts.has(type)) {
       this.firsts.add(type);
       g.ui.headline(`First ${CARGO[type].name.toLowerCase()} reaches ${town.name}`, `${t.name} brings ${CARGO[type].name.toLowerCase()} by rail from ${from ? from.name : 'the country'}.${house ? ' The town is growing.' : ''}`);
-    } else if (this.done % 6 === 0) {
-      g.ui.headline(`${town.name} is booming`, `${this.done} deliveries by rail so far. New houses go up wherever the trains call.`);
-    } else g.ui.toast(`${town.name} wanted ${CARGO[type].name.toLowerCase()}: +${reward} coins${house ? ' · a new house goes up' : ''}`, 3200);
+    } else g.ui.toast(`${town.name} wanted ${CARGO[type].name.toLowerCase()}: +${reward} coins${house ? ' · a new house goes up' : ''} · now it wants ${CARGO[this.wants.get(town.id)].name.toLowerCase()}`, 3500);
     g.persist();
   }
 

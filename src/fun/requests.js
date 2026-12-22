@@ -220,6 +220,12 @@ export class Requests {
     const list = el('div', 'unlocks');
     for (const u of UNLOCKS) list.append(el('p', this.done >= u.at ? '' : 'muted', `${this.done >= u.at ? '✓' : '·'} ${u.at} requests: ${u.what}`));
     root.append(list);
+    if (g.gazette.news.length) {
+      root.append(el('h3', '', 'From the Valley Gazette'));
+      const nl = el('div', 'unlocks');
+      for (const n of g.gazette.news.slice(0, 6)) nl.append(el('p', '', `<b>${esc(n.title)}</b> · ${esc(n.text)}`));
+      root.append(nl);
+    }
     const f = g.festivals.cur;
     if (f) root.append(el('h3', '', 'Festival'), el('p', '', `${f.name} is on: ${f.blurb.toLowerCase()}.`));
     const br = el('div', 'row end');
