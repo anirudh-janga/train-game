@@ -68,6 +68,17 @@ export class Planner {
     return null;
   }
 
+  // blocked() without the station-rail scan (the planner caches those).
+  blockedFast(i) {
+    const w = this.world;
+    if (w.tiles[i] === T.DEEP || (w.ocean[i] && w.depth[i] > 3)) return true;
+    const k = KINDS[w.objKind[i]];
+    if (k && BUILT.has(k)) return true;
+    if (this.game.stations?.at[i]) return true;
+    const dec = this.game.decorate?.decor.get(i);
+    return !!(dec && !dec[2]);
+  }
+
   // The heading a line naturally continues in from tile i (or -1): from the
   // end of a line, straight on out of it.
   heading(i) {
@@ -83,6 +94,7 @@ export class Planner {
     const ax = a % W, ay = (a / W) | 0, bx = b % W, by = (b / W) | 0;
     if (a === b) return { path: [a] };
     if (Math.abs(ax - bx) + Math.abs(ay - by) > MAX_LEN) return { path: [], why: 'That’s a long way: lay it in shorter stretches' };
+    if (this.game.stations?.onRails(b)) return { path: [], why: 'Those are a station’s rails: join the line beyond the platform' };
     const why = this.blocked(b);
     if (why && !this.track.has(b)) return { path: [], why };
     const x0 = Math.max(0, Math.min(ax, bx) - PAD), y0 = Math.max(0, Math.min(ay, by) - PAD);
@@ -94,6 +106,15 @@ export class Planner {
     const tr = this.track, w = this.world;
     const loc = (x, y) => (y - y0) * bw + (x - x0);
     const heap = new Heap();
+    // whether each tile in the search box is blocked, worked out once
+    const rails = new Set();
+    for (const st of this.game.stations?.list || []) for (const i of st.tiles) rails.add(i);
+    const bc = new Int8Array(bw * bh).fill(-1);
+    const isBlocked = (i) => {
+      const l = loc(i % W, (i / W) | 0);
+      if (bc[l] < 0) bc[l] = rails.has(i) || this.blockedFast(i) ? 1 : 0;
+      return bc[l] === 1;
+    };
     const h = (x, y, d) => {
       const dx = bx - x, dy = by - y;
       let e = Math.abs(dx) + Math.abs(dy);
@@ -130,7 +151,7 @@ export class Planner {
         if (nd !== d && tr.has(here) && here !== a) continue;
         const end = ni === b;
         if (!end) {
-          if (this.blocked(ni)) continue;
+          if (isBlocked(ni)) continue;
           if (tr.has(ni)) {
             // only straight across a straight line, at right angles
             const p = tr.pairs[ni];
@@ -138,7 +159,7 @@ export class Planner {
             if (!across || tr.stubs[ni]) continue;
             c += CROSS;
           }
-        } else if (tr.has(ni) && this.blocked(ni) && !tr.pairs[ni] && !tr.stubs[ni]) continue;
+        }
         const t = w.tiles[ni];
         if (t === T.WATER || t === T.DEEP) c += BRIDGE;
         else if (t === T.STONE) c += TUNNEL;

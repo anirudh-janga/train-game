@@ -151,6 +151,7 @@ export class Game {
 
   setTool(id) {
     this.audio?.click();
+    this.builder?.dropPending();
     if (id === 'undo') {
       if (!this.builder.undo()) this.ui.toast('Nothing to undo');
       return;

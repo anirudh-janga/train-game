@@ -42,6 +42,14 @@ export class Builder {
     if (mode === 'erase') { this.track.begin(); this.move(wx, wy); return; }
     if (!this.world.inside(tx, ty)) return;
     const i = ty * W + tx;
+    // picking up the end of a route planned before a two-finger pan
+    const pd = this.pending;
+    this.pending = null;
+    if (pd && pd.b >= 0 && Math.abs((pd.b % W) - tx) <= 2 && Math.abs(((pd.b / W) | 0) - ty) <= 2) {
+      this.a = pd.a; this.b = -1; this.hint = pd.hint; this.preview = pd.preview;
+      return;
+    }
+    if (this.game.stations?.onRails(i)) { this.why = 'Those are a station’s rails: start beyond the platform'; this.blocked = true; return; }
     const why = this.planner.blocked(i);
     if (why && !this.track.has(i)) { this.why = why; this.blocked = true; return; }
     this.a = i;
@@ -154,16 +162,21 @@ export class Builder {
 
   isTunnelTile(i) { return this.world.tiles[i] === T.STONE; }
 
+  // A second finger came down: keep the planned route on screen while the
+  // map moves; dragging from its end marker carries on planning it.
   cancel() {
     if (this.mode === 'erase') { this.finish(); return; }
+    if (this.preview && this.preview.path.length > 1) this.pending = { a: this.a, b: this.b, hint: this.hint, preview: this.preview };
     this.preview = null;
     this.blocked = false;
   }
 
+  dropPending() { this.pending = null; }
+
   // The ghost of the railway being planned, drawn over the world.
   drawPreview(ctx, view) {
     if (this.anim) this.drawBuild(ctx, view);
-    const pv = this.preview;
+    const pv = this.preview || (this.game.tool === 'track' ? this.pending?.preview : null);
     if (!pv || view.scale < 1 / 4) return;
     const tr = this.track, path = pv.path;
     const t = this.game.time;
