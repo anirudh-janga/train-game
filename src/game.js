@@ -139,6 +139,21 @@ export class Game {
     this.view.cy = best.y * TILE;
   }
 
+  // Take up every railway: trains, stations and track. Decorations stay.
+  clearAllTrack() {
+    for (const t of [...this.trains.list]) this.trains.remove(t);
+    for (const st of [...this.stations.list]) this.stations.remove(st);
+    const tiles = [...this.track.tiles];
+    this.track.begin();
+    for (const i of tiles) this.track.clear(i);
+    this.track.end();
+    this.builder.history = [];
+    this.builder.dropPending();
+    this.dirty = true;
+    this.persist();
+    return tiles.length;
+  }
+
   openBoard() {
     this.audio?.click();
     this.ui.showPanel(this.requests.board());

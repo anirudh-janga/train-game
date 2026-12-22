@@ -193,3 +193,6 @@
 .board .req p { margin: 0 0 4px; }
 .board .reward { font-size: 20px; margin-right: auto; }
 .board .unlocks p { font-size: 15px; margin: 2px 0; }
+
+.pbtn.danger { background: #d24a35; color: #fff; }
+.pbtn:disabled { opacity: 0.5; }
