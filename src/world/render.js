@@ -3,6 +3,9 @@ import { CHUNK, CX, CY } from './ground.js';
 import { objectSprite } from '../art/objects.js';
 import { C } from '../art/palette.js';
 import { hash2 } from '../core/rng.js';
+import { buildOverview } from './overview.js';
+import { MAP_BELOW } from '../engine/view.js';
+import { KINDS } from './world.js';
 
 const CPX = CHUNK * TILE;
 
@@ -17,6 +20,7 @@ export class WorldRenderer {
 
   draw(view, t, season) {
     const ctx = view.ctx;
+    if (view.scale < MAP_BELOW) return this.drawMap(view, t, season);
     const vis = view.visible(1);
     // ground chunks
     const c0x = Math.max(0, Math.floor(vis.x0 / CHUNK)), c1x = Math.min(CX - 1, Math.floor(vis.x1 / CHUNK));
@@ -29,27 +33,44 @@ export class WorldRenderer {
         ctx.fillRect(cx * CPX, cy * CPX, CPX, CPX);
       }
     }
+    this.ground.prefetch(c0x, c0y, c1x, c1y);
     this.drawWater(ctx, vis, t, season, view.scale);
     for (const fn of this.underlays || []) fn(ctx, vis, t);
     // objects, y-sorted with any extra drawables
     const list = this._list || (this._list = []);
+    const pool = this._pool || (this._pool = []);
+    let pn = 0;
     list.length = 0;
     const world = this.world;
     for (let y = vis.y0; y <= vis.y1; y++) for (let x = vis.x0; x <= vis.x1; x++) {
-      const id = world.objAt[y * W + x];
-      if (id < 0) continue;
-      const o = world.objects[id];
-      list.push({ y: y * TILE + 14, o });
+      const i = y * W + x, k = world.objKind[i];
+      if (!k) continue;
+      const it = pool[pn] || (pool[pn] = {});
+      pn++;
+      it.y = y * TILE + 14; it.k = k; it.x = x; it.v = world.objVar[i];
+      list.push(it);
     }
     for (const e of this.extra) e.collect?.(list, vis);
     list.sort((a, b) => a.y - b.y);
     for (const it of list) {
-      if (it.o) {
-        const o = it.o;
-        const s = objectSprite(o.kind, season, o.variant);
-        if (s) ctx.drawImage(s.canvas, o.x * TILE + 8 - s.ax, o.y * TILE + 14 - s.ay);
+      if (it.k) {
+        const s = objectSprite(KINDS[it.k], season, it.v);
+        if (s) ctx.drawImage(s.canvas, it.x * TILE + 8 - s.ax, it.y - s.ay);
       } else it.draw(ctx, t);
     }
+  }
+
+  // Zoomed out: the hill-shaded map of the whole continent, then whatever
+  // other systems draw on top (track lines, towns).
+  drawMap(view, t, season) {
+    if (!this.overview || this.overviewSeason !== season || this.overviewDirty) {
+      this.overview = buildOverview(this.world, season);
+      this.overviewSeason = season;
+      this.overviewDirty = false;
+    }
+    const ctx = view.ctx;
+    ctx.drawImage(this.overview, 0, 0, W * TILE, H * TILE);
+    for (const fn of this.mapLayers || []) fn(ctx, view, t);
   }
 
   // Twinkling ripples on open water and a slow lap of foam along the shore.

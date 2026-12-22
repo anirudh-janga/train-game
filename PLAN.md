@@ -33,7 +33,7 @@ paint jobs, engines and station styles. Make the valley yours, forever.
 | # | Story | Contents |
 |---|-------|----------|
 | 1 | Pixel foundation | Engine, camera (pan, pinch, integer zoom), tile world (meadows, forests, lakes, river, beaches), seasons, trees/rocks/flowers, pixel UI shell, save |
-| 2 | Track | Drag to lay self-connecting track, curves, junctions, bridges, buffer stops, eraser, undo |
+| 2 | Big world & track (1536² continent, mountains, rivers, islands, map view; track with curves, junctions, bridges, tunnels, undo) | Drag to lay self-connecting track, curves, junctions, bridges, buffer stops, eraser, undo |
 | 3 | Towns & stations | Villages and farms, station styles, villagers walking about |
 | 4 | Trains | Routing, engine & wagon sprites, smoke, deliveries & coins, train designer |
 | 5 | Decorate | Shop with 40+ decorations, terrain painting, station customisation |
