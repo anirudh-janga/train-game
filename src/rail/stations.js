@@ -91,6 +91,7 @@ export class Stations {
     const style = town ? (town.kind === 'city' ? 'grand' : town.kind === 'town' ? 'station' : 'halt') : 'halt';
     const s = { id, x, y, vertical, side, tiles, sideTiles, removed, style, townId: town ? town.id : -1, name: this.nameFor(x, y, town) };
     this.list.push(s);
+    this.game.trains?.stationsChanged();
     if (!quiet) this.game.dirty = true;
     return s;
   }
@@ -116,6 +117,7 @@ export class Stations {
     // the trees and lamps cleared for it come back
     for (const o of s.removed || []) { this.world.place(o.kind, o.x, o.y, o.variant); this.game.cleared.delete(o.y * W + o.x); }
     this.list = this.list.filter((q) => q !== s);
+    this.game.trains?.stationsChanged();
     this.game.dirty = true;
   }
 
