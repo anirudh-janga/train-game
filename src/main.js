@@ -9,7 +9,8 @@ async function boot() {
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
   try {
     const game = new Game(document.getElementById('game'), document.getElementById('ui'));
-    game.init();
+    await game.init((label, f) => { if (msg) msg.textContent = `${label}… ${Math.round(f * 100)}%`; });
+    if (msg) msg.textContent = 'painting the valley…';
     window.__game = game;
     // keep the loader up until the first view is painted
     const wait = () => (game.ground.busy ? requestAnimationFrame(wait) : (game.ready = true, document.getElementById('loading').classList.add('done')));

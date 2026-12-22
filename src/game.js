@@ -1,4 +1,4 @@
-import { World, TILE } from './world/world.js';
+import { World, TILE, W, H, T } from './world/world.js';
 import { Ground } from './world/ground.js';
 import { WorldRenderer } from './world/render.js';
 import { View } from './engine/view.js';
@@ -6,6 +6,8 @@ import { Input } from './engine/input.js';
 import { UI } from './ui/ui.js';
 import { realSeason, isSouthern } from './art/palette.js';
 import { load, save } from './save.js';
+import { Track } from './rail/track.js';
+import { Builder } from './rail/builder.js';
 
 // The real calendar drives the valley: the season, the day and the hour.
 function calendar(now = new Date()) {
@@ -23,34 +25,51 @@ export class Game {
   constructor(canvas, uiRoot) {
     this.canvas = canvas;
     this.uiRoot = uiRoot;
-    const qs = new URLSearchParams(location.search);
-    const qseed = parseInt(qs.get('seed'), 10) || null;
-    this.save = load(qseed);
-    this.seed = this.save?.seed ?? (qseed || 1 + Math.floor(Math.random() * 999983));
+    this.save = load();
     this.coins = this.save?.coins ?? 100;
     this.time = 0;
     this.tool = 'hand';
   }
 
-  init() {
-    this.world = new World(this.seed);
+  async init(progress) {
+    this.world = await new World().build(progress);
     this.ground = new Ground(this.world);
     this.cal = calendar();
     this.season = this.cal.season;
     this.ground.setSeason(this.season);
     this.renderer = new WorldRenderer(this.world, this.ground);
+    // trees cleared for track stay cleared (the world itself regenerates)
+    this.cleared = new Set(this.save?.cleared || []);
+    for (const i of this.cleared) if (i >= 0 && i < W * H) this.world.objKind[i] = 0;
+    this.track = new Track(this.world);
+    if (this.save?.track) this.track.load(this.save.track);
+    this.builder = new Builder(this);
+    this.renderer.underlays = [(ctx, vis) => this.builder.draw(ctx, vis, this.season)];
+    this.renderer.mapLayers = [(ctx) => this.builder.drawMap(ctx)];
+    this.world.on((ev) => {
+      if (ev.type === 'object') this.renderer.overviewDirty = true;
+    });
     this.view = new View(this.canvas);
     if (this.save?.camera) Object.assign(this.view, this.save.camera);
     else this.startCamera();
     this.view.clamp();
 
     this.ui = new UI(this.uiRoot, this);
-    this.ui.setTools([{ id: 'hand', icon: 'hand', label: 'Look' }]);
+    this.ui.setTools([
+      { id: 'hand', icon: 'hand', label: 'Look' },
+      { id: 'track', icon: 'track', label: 'Track' },
+      { id: 'erase', icon: 'erase', label: 'Remove' },
+      { id: 'undo', icon: 'undo', label: 'Undo', action: true },
+    ]);
     this.setTool('hand');
 
     this.input = new Input(this.canvas, this.view, {
-      wantsDrag: () => this.tool !== 'hand',
+      wantsDrag: () => (this.tool === 'track' || this.tool === 'erase') && this.view.scale >= 1,
       onTap: (x, y) => this.onTap(x, y),
+      onDragStart: (x, y) => this.builder.start(x, y, this.tool),
+      onDragMove: (x, y) => this.builder.move(x, y),
+      onDragEnd: () => this.builder.finish(),
+      onDragCancel: () => this.builder.finish(),
     });
 
     setInterval(() => this.persist(), 10000);
@@ -60,32 +79,74 @@ export class Game {
     requestAnimationFrame((t) => this.frame(t));
   }
 
-  // Open on a pleasant meadow near the middle of the valley.
+  // Open on the open meadow nearest the middle of the continent.
   startCamera() {
     const w = this.world;
-    let best = null;
-    for (let i = 0; i < 400 && !best; i++) {
-      const x = 40 + Math.floor(Math.random() * 80), y = 30 + Math.floor(Math.random() * 50);
-      if (w.get(x, y) <= 1) best = { x, y };
+    let best = { x: W / 2, y: H / 2 };
+    for (let r = 0; r < W / 2; r += 2) {
+      const hit = [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r]].find(([dx, dy]) => w.get(W / 2 + dx, H / 2 + dy) <= 1 && !w.objectAt(W / 2 + dx, H / 2 + dy));
+      if (hit) { best = { x: W / 2 + hit[0], y: H / 2 + hit[1] }; break; }
     }
-    best = best || { x: 80, y: 60 };
     this.view.cx = best.x * TILE;
     this.view.cy = best.y * TILE;
   }
 
   setTool(id) {
+    if (id === 'undo') {
+      if (!this.builder.undo()) this.ui.toast('Nothing to undo');
+      return;
+    }
+    if ((id === 'track' || id === 'erase') && this.view.scale < 1) {
+      // building happens up close: zoom in where the player is looking
+      this.view.zoomTo = { s: 2, sx: innerWidth / 2, sy: innerHeight / 2 };
+    }
+    if (id === 'track' && this.tool !== 'track' && !this._trackHint) {
+      this._trackHint = true;
+      this.ui.toast('Draw with one finger to lay track · two fingers move the map');
+    }
     this.tool = id;
     this.ui.setActive(id);
   }
 
   onTap(wx, wy) {
     const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
-    const o = this.world.objectAt(tx, ty);
-    if (o) this.ui.toast(`${o.kind[0].toUpperCase() + o.kind.slice(1)}`);
+    if (this.tool === 'erase' && this.view.scale >= 1) {
+      if (!this.world.inside(tx, ty)) return;
+      this.builder.mode = 'erase';
+      this.track.begin();
+      this.track.clear(ty * W + tx);
+      this.builder.removed = [];
+      this.builder.finish();
+      return;
+    }
+    if (this.view.scale < 1) {
+      // tap the map to fly there
+      this.view.glide = { x: wx, y: wy };
+      this.view.zoomTo = { s: 2, sx: innerWidth / 2, sy: innerHeight / 2 };
+      return;
+    }
+    this.ui.toast(this.describe(tx, ty));
+  }
+
+  // A little field guide: what is here, how high or deep it is.
+  describe(tx, ty) {
+    const w = this.world;
+    if (!w.inside(tx, ty)) return 'Open sea';
+    const i = ty * W + tx, t = w.tiles[i], m = w.metres(tx, ty);
+    const o = w.objectAt(tx, ty);
+    const NAMES = { oak: 'Oak tree', pine: 'Scots pine', maple: 'Maple', birch: 'Silver birch', cherry: 'Wild cherry', apple: 'Apple tree', bush: 'Hazel bush', rock: 'Rock', boulder: 'Glacial boulder', driftwood: 'Driftwood', shell: 'Seashell', stump: 'Old stump' };
+    if (this.track.has(i)) {
+      const where = this.track.isTunnel(i) ? `Railway tunnel · under a ${m.toLocaleString()} m mountainside` : this.track.isBridge(i) ? `Railway bridge · water ${-m} m deep` : `Railway · ${m} m above sea level`;
+      return where;
+    }
+    if (t === T.DEEP || (t === T.WATER && w.ocean[i])) return `Sea · ${-m} m deep`;
+    if (t === T.WATER) return `${w.depth[i] <= 2 ? 'River or lake shallows' : 'Lake'} · ${-m} m deep`;
+    const land = { [T.SAND]: 'Beach', [T.STONE]: m > 2400 ? 'Snowy summit' : 'Mountainside', [T.FOREST]: 'Woodland', [T.MEADOW]: 'Wildflower meadow', [T.GRASS]: 'Grassland' }[t] || 'Land';
+    return `${o ? NAMES[o.kind] + ' · ' : ''}${land} · ${m.toLocaleString()} m`;
   }
 
   persist() {
-    save({ seed: this.seed, coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale } });
+    save({ coins: this.coins, camera: { cx: this.view.cx, cy: this.view.cy, scale: this.view.scale }, track: this.track.serialize(), cleared: [...this.cleared] });
   }
 
   frame(now) {

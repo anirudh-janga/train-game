@@ -1,7 +1,9 @@
 import { TILE, W, H } from '../world/world.js';
 
-// Device pixels per art pixel. Integer steps keep every pixel the same size.
-export const ZOOMS = [2, 3, 4, 5, 6, 8, 10];
+// Device pixels per art pixel. Integer steps keep every pixel the same size;
+// below 1 the game shows its map of the whole continent.
+export const ZOOMS = [1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 3, 4, 6, 8];
+export const MAP_BELOW = 1;
 
 export class View {
   constructor(canvas) {

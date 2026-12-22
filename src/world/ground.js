@@ -6,6 +6,18 @@ import { TILE, W, H, T, isWater } from './world.js';
 export const CHUNK = 16; // tiles per chunk side
 const CPX = CHUNK * TILE;
 export const CX = Math.ceil(W / CHUNK), CY = Math.ceil(H / CHUNK);
+const MAX_CACHED = 180; // about 47 MB of chunk canvases at most
+
+const ROCK_RAMP = [C.st0, C.st1, C.st2, C.st3, C.st4];
+const SNOW_RAMP = [C.snow0, C.snow1, C.snow2, C.snow3, C.snow3];
+const tints = new Map();
+// A colour one step lighter (+1) or darker (-1), cached.
+function tint(col, dir) {
+  const key = col + dir;
+  let t = tints.get(key);
+  if (!t) { t = mix(col, dir > 0 ? '#fff6d8' : '#1d2a30', dir > 0 ? 0.13 : 0.14); tints.set(key, t); }
+  return t;
+}
 
 // Paints the land into cached chunk canvases (water stays transparent so the
 // animated water layer shows through). Re-painted per season or when edited.
@@ -16,6 +28,9 @@ export class Ground {
     this.chunks = new Array(CX * CY).fill(null);
     this.dirty = new Set();
     this.want = new Set();
+    this.used = new Map(); // chunk -> last frame drawn
+    this.frame = 0;
+    this.onScreen = 0;
     world.on((ev) => {
       if (ev.type === 'tile') this.markTile(ev.x, ev.y);
     });
@@ -39,33 +54,75 @@ export class Ground {
   chunk(cx, cy) {
     const i = cy * CX + cx;
     if (!this.chunks[i] || this.dirty.has(i)) this.want.add(i);
+    this.used.set(i, this.frame);
     return this.chunks[i];
   }
 
-  // Paint wanted chunks within a time budget so frames never stall.
+  // Paint wanted chunks within a time budget so frames never stall, and drop
+  // chunks not seen for a while once too many are cached.
   work(budgetMs = 6) {
     const t0 = performance.now();
-    for (const i of this.want) {
-      this.chunks[i] = this.paint(i % CX, Math.floor(i / CX));
-      this.dirty.delete(i);
-      this.want.delete(i);
-      if (performance.now() - t0 > budgetMs) break;
+    this.frame++;
+    // keep at least what is on screen (plus the prefetch ring); never evict
+    // a chunk drawn in the last two frames
+    if (this.used.size > Math.max(MAX_CACHED, this.onScreen * 1.6 + 40)) {
+      const old = [...this.used].filter((e) => e[1] < this.frame - 2).sort((a, b) => a[1] - b[1]);
+      const drop = old.slice(0, this.used.size - Math.max(MAX_CACHED, this.onScreen * 1.6 + 40));
+      for (const [i] of drop) { this.chunks[i] = null; this.used.delete(i); }
+    }
+    // resumable: paint 16 rows at a time, carrying on next frame
+    while (performance.now() - t0 < budgetMs) {
+      if (!this.job) {
+        const next = this.want.values().next();
+        if (next.done) break;
+        const i = next.value;
+        this.want.delete(i);
+        this.job = { i, cx: i % CX, cy: Math.floor(i / CX), p: new Pix(CPX, CPX), y: 0, season: this.season };
+      }
+      const j = this.job;
+      if (j.season !== this.season) { this.job = null; continue; }
+      this.paintRows(j.p, j.cx, j.cy, j.y, j.y + 16);
+      j.y += 16;
+      if (j.y >= CPX) {
+        this.chunks[j.i] = this.finishChunk(j.p, j.cx, j.cy);
+        this.dirty.delete(j.i);
+        this.used.set(j.i, this.frame);
+        this.job = null;
+      }
     }
   }
 
   get busy() {
-    return this.want.size > 0;
+    return this.want.size > 0 || !!this.job;
+  }
+
+  // Queue the chunks just outside the view so panning finds them ready.
+  prefetch(c0x, c0y, c1x, c1y) {
+    if (this.want.size || this.job) return;
+    for (let cy = Math.max(0, c0y - 1); cy <= Math.min(CY - 1, c1y + 1); cy++) {
+      for (let cx = Math.max(0, c0x - 1); cx <= Math.min(CX - 1, c1x + 1); cx++) {
+        const i = cy * CX + cx;
+        if (!this.chunks[i] || this.dirty.has(i)) { this.want.add(i); return; }
+        this.used.set(i, this.frame);
+      }
+    }
   }
 
   paint(cx, cy) {
+    const p = new Pix(CPX, CPX);
+    this.paintRows(p, cx, cy, 0, CPX);
+    return this.finishChunk(p, cx, cy);
+  }
+
+  paintRows(p, cx, cy, ya, yb) {
     const world = this.world;
     const s = SEASON[this.season];
     const g = s.grass, f = s.forest;
     const winter = this.season === 'winter';
-    const p = new Pix(CPX, CPX);
     const x0 = cx * CPX, y0 = cy * CPX;
     const n = world.n;
-    for (let y = 0; y < CPX; y++) {
+    const snowline = { winter: 0.56, spring: 0.76, autumn: 0.8, summer: 0.86 }[this.season];
+    for (let y = ya; y < yb; y++) {
       for (let x = 0; x < CPX; x++) {
         const px = x0 + x, py = y0 + y;
         const type = world.typeAtPixel(px, py);
@@ -79,17 +136,19 @@ export class Ground {
           const ax = Math.min(1, Math.max(0, fx - ix)), ay = Math.min(1, Math.max(0, fy - iy));
           const D = world.depth;
           const dd = (D[iy * W + ix] * (1 - ax) + D[iy * W + ix + 1] * ax) * (1 - ay) + (D[(iy + 1) * W + ix] * (1 - ax) + D[(iy + 1) * W + ix + 1] * ax) * ay;
-          const dep = dd + n.noise(px * 0.03, py * 0.03) * 0.5;
+          const wob = n.noise(px * 0.025, py * 0.025) * 1.3 + n.noise(px * 0.08, py * 0.08) * 0.4;
+          const dep = dd + wob;
+          const ti = Math.min(H - 1, Math.floor(py / TILE)) * W + Math.min(W - 1, Math.floor(px / TILE));
           let wc;
-          if (winter && dd < 4) {
+          if (winter && (!world.ocean[ti] || dep < 3.2)) {
             // frozen over: clear blue ice, paler at the edges, with a few shiny streaks
-            wc = dep < 1.4 ? '#c7e3f2' : '#9ccbe6';
+            wc = dep < 1.6 ? '#c7e3f2' : '#a6d0e8';
             if (((px + py * 2) % 23 === 0 || (px + py * 2) % 23 === 1) && n.noise(px * 0.05, py * 0.05) > 0.1) wc = C.white;
             if (Math.abs(n.noise(px * 0.06 + 50, py * 0.06)) < 0.018) wc = '#7fb1d1';
           } else {
-            wc = dep < 1.5 ? C.w3 : dep < 3 ? C.w2 : C.w1;
-            // a single bright foam line just below the bank
-            if (!isWater(world.typeAtPixel(px, py - 2))) wc = winter ? C.snow2 : C.w4;
+            wc = dep < 1.5 ? C.w3 : dep < 3.2 ? C.w2 : C.w1;
+            if (winter && dep < 3.8) wc = C.white; // floe edge
+            else if (!isWater(world.typeAtPixel(px, py - 2))) wc = winter ? C.snow2 : C.w4;
           }
           p.set(x, y, wc);
           continue;
@@ -103,15 +162,39 @@ export class Ground {
         switch (type) {
           case T.SAND: col = winter ? two(C.snow1, C.snow2) : two(C.sa1, C.sa2); break;
           case T.DIRT: col = two(C.d2, C.d3); break;
-          case T.STONE: col = winter ? two(C.snow1, C.snow2) : two(C.st2, C.st3); break;
+          case T.STONE: {
+            // mountain rock lit from the north-west, with crags and terraced
+            // cliff bands; snow above the snowline
+            const sh = world.shadeAt(px, py), h = world.heightAt(px, py);
+            const crag = n.noise(px * 0.09, py * 0.22);
+            let lvl = 2 + sh * 2.6 + (bayer(px, py) - 0.5) * 0.35 + crag * 0.3;
+            const band = Math.floor(h / 0.06), below = Math.floor(world.heightAt(px, py + 3) / 0.06);
+            const cliff = band !== below;
+            if (cliff) lvl = Math.min(lvl, 0.6); // the shadowed face of a rock step
+            else if (Math.floor(world.heightAt(px, py - 1) / 0.06) !== band) lvl = 4; // its sunlit lip
+            if (Math.abs(crag) < 0.04 && !cliff) lvl -= 1.2; // cracks
+            lvl = Math.max(0, Math.min(4, Math.round(lvl)));
+            const snow = h > snowline + n.noise(px * 0.02, py * 0.02) * 0.05;
+            col = (snow ? SNOW_RAMP : ROCK_RAMP)[lvl];
+            break;
+          }
           case T.FOREST: col = two(f[1], f[2]); break;
           case T.FIELD: col = (py >> 2) & 1 ? C.d1 : C.d2; break;
           default: col = two(g[2], g[3]);
         }
+        if (type !== T.STONE) {
+          // gentle relief on hills and valleys
+          const sh = world.shadeAt(px, py) + (bayer(px, py) - 0.5) * 0.3;
+          if (sh > 0.42) col = tint(col, 1);
+          else if (sh < -0.42) col = tint(col, -1);
+        }
         p.set(x, y, col);
       }
     }
-    this.decorate(p, cx, cy, s, winter);
+  }
+
+  finishChunk(p, cx, cy) {
+    this.decorate(p, cx, cy, SEASON[this.season], this.season === 'winter');
     return p.canvas();
   }
 
