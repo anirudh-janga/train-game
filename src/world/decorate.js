@@ -37,7 +37,6 @@ export class Decorate {
     if (w.objKind[i]) return 'Something is already here: remove it first';
     if (g.track.has(i)) return 'The railway runs here';
     if (g.stations.at[i]) return 'That’s part of a station';
-    if (PRICE[kind] > g.coins) return `${DECOR_NAME[kind]} costs ${PRICE[kind]} coins: your trains will earn more`;
     return null;
   }
 
@@ -68,7 +67,6 @@ export class Decorate {
     if (g.stations.at[i] || g.stations.onRails(i)) return fail('That’s part of a station');
     if (g.track.has(i)) return fail('The railway runs here: paint around it');
     if (type === T.WATER && w.objKind[i]) return fail('Clear the spot first: ponds need open ground');
-    if (PAINT_PRICE[what] > g.coins) return fail('Not enough coins for more paint');
     if (!this.paint.has(i)) this.paint.set(i, [type, t, w.depth[i]]);
     else this.paint.get(i)[0] = type;
     if (type === T.WATER) w.depth[i] = 1;
@@ -82,7 +80,7 @@ export class Decorate {
   }
 
   spend(c) {
-    this.game.coins -= c;
+    this.game.coins = Math.max(0, this.game.coins - c);
     this.game.ui.setCoins(this.game.coins);
   }
 
@@ -144,7 +142,7 @@ export class Decorate {
       for (const it of items) {
         if (it.kind && !g.requests.unlocked(it.kind)) continue;
         const on = this.item && (this.item.kind ? this.item.kind === it.kind : this.item.paint === it.paint);
-        const b = el('button', 'pbtn item' + (on ? ' on' : '') + (it.price > g.coins ? ' locked' : ''));
+        const b = el('button', 'pbtn item' + (on ? ' on' : '') + '');
         b.append(it.kind ? spriteIcon(it.kind, g.season) : paintIcon(it.paint), el('div', 'cap', `${it.name}<small>${COIN}${it.price}${it.paint ? ' a tile' : ''}</small>`));
         b.onclick = () => {
           this.item = on ? null : it.kind ? { kind: it.kind } : { paint: it.paint };

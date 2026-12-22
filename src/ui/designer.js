@@ -59,7 +59,7 @@ export function trainDesigner(opts) {
     for (const e of ENGINES) {
       const d = carDef(e);
       const have = owned.has(e);
-      const afford = have || opts.coins() >= d.price;
+      const afford = true; // resources are unlimited: prices only nibble at the purse
       const b = el('button', 'pbtn card' + (spec.engine === e ? ' on' : '') + (afford ? '' : ' locked'));
       const pic = el('div', 'pic');
       pic.append(preview({ engine: e, paint: d.paintDefault || spec.paint, cars: [] }, '', 2));
